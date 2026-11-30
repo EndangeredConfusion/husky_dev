@@ -8,12 +8,13 @@ Worlds are found in husky_bringup/worlds/ first, then Clearpath's own worlds.
 import os
 
 from launch import LaunchDescription
-from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+from ament_index_python.packages import get_package_share_directory
 
 
 def generate_launch_description():
@@ -26,15 +27,20 @@ def generate_launch_description():
     def clearpath(pkg, launch_file):
         return PythonLaunchDescriptionSource(PathJoinSubstitution([FindPackageShare(pkg), 'launch', launch_file]))
 
-    # Our worlds (husky_bringup/worlds) on Gazebo's search path, so world:=rpi_86_field resolves to our file
-    worlds_path = AppendEnvironmentVariable(
-        'GZ_SIM_RESOURCE_PATH', PathJoinSubstitution([FindPackageShare('husky_bringup'), 'worlds']))
-
     # Gazebo with the world, then the Husky built from ~/clearpath/robot.yaml.
     # Calls Clearpath's two inner launch files directly (simulation.launch.py only accepts its own world names).
-    gz = IncludeLaunchDescription(
-        clearpath('clearpath_gz', 'gz_sim.launch.py'),
-        launch_arguments={'world': world, 'setup_path': setup_path}.items())
+    # Clearpath's gz_sim.launch.py overwrites GZ_SIM_RESOURCE_PATH, so a world in husky_bringup/worlds is
+    # passed to Gazebo as a full path (Clearpath adds '.sdf'). Other names fall through to Clearpath's worlds.
+    # The spawn below still gets the bare name: it builds /world/<name>/... topics from it.
+    def gazebo(context):
+        name = world.perform(context)
+        ours = os.path.join(get_package_share_directory('husky_bringup'), 'worlds', name)
+        return [IncludeLaunchDescription(
+            clearpath('clearpath_gz', 'gz_sim.launch.py'),
+            launch_arguments={'world': ours if os.path.isfile(ours + '.sdf') else name,
+                              'setup_path': setup_path}.items())]
+
+    gz = OpaqueFunction(function=gazebo)
     spawn = IncludeLaunchDescription(
         clearpath('clearpath_gz', 'robot_spawn.launch.py'),
         launch_arguments={'use_sim_time': 'true', 'setup_path': setup_path, 'world': world, 'rviz': 'false',
@@ -71,5 +77,5 @@ def generate_launch_description():
         DeclareLaunchArgument('setup_path', default_value=os.path.expanduser('~/clearpath/')),
         DeclareLaunchArgument('use_rviz', default_value='true'),
         DeclareLaunchArgument('nav2_delay', default_value='20.0', description='Seconds to wait before starting Nav2'),
-        worlds_path, gz, spawn, bridge, nav2, rviz_node,
+        gz, spawn, bridge, nav2, rviz_node,
     ])
