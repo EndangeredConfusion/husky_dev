@@ -103,5 +103,9 @@ ros2 launch husky_rl rl.launch.py \
   The Discretizer is implemented, but remains disabled until these values are
   supplied. A* still publishes raw grid integers, so the controller is not yet
   safe to run against physical coordinates.
+  On the '86 Field the cells are not evenly sized (each walkway's cells are spaced
+  evenly along that walk), so a single `cell_size_m` + origin can't describe it.
+  Use the per-cell positions in `field86_cells.yaml` (odom/world x, y and lat/lon)
+  for both the Discretizer (nearest cell) and A* (cell -> physical waypoint).
 - Tune EKF
 - Review and finalize `point_controller.py` integration
