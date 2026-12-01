@@ -10,7 +10,7 @@ install_candidates/
 .DS_Store
 .vscode
 
-# Transformer deployment artifacts stay outside the source repository.
+# Local runtime environments and outputs stay outside Git; model assets are in models/transformer/.
 transformer_deployment/
 *.sock
 *_result.json

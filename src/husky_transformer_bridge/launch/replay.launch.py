@@ -26,7 +26,7 @@ def start(context):
 
 
 def generate_launch_description():
-    defaults = dict(gpu_python='~/transformer_deployment/venv/bin/python',model_dir='~/transformer_deployment/model',
+    defaults = dict(gpu_python='~/transformer_deployment/venv/bin/python',model_dir='~/husky_ws/models/transformer',
                     socket_path='/tmp/husky_policy_stage4.sock',domain_id='42',
                     recording='~/transformer_deployment/benchmarks/history_sample.npz',count='6000',hz='10')
     args = [DeclareLaunchArgument(name, default_value=value) for name,value in defaults.items()]

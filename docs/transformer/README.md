@@ -18,9 +18,12 @@ can therefore use the protocol without installing torch into system Python.
 The GPU process never imports rclpy. Both packages are installed into the workspace
 overlay; the GPU interpreter inherits that overlay's `PYTHONPATH`.
 
-Keep these external assets under `~/transformer_deployment`:
+The four model files are tracked in [`models/transformer`](../../models/transformer):
+`model.pt`, `config.json`, `ad_transformer.py` and `ad_online.py`. A normal clone
+includes the checkpoint; no separate download or Git LFS setup is needed.
 
-- `model/model.pt`, `config.json`, `ad_transformer.py`, `ad_online.py`;
+Keep these runtime assets outside Git under `~/transformer_deployment`:
+
 - `venv/` with Python 3.12, torch 2.10.0+cu130 and NumPy 1.26.4;
 - logs, recordings, benchmarks and check results.
 
@@ -65,7 +68,10 @@ the bridge does not queue work indefinitely or reuse an old prediction.
 If either child exits, launch shuts down the other child too.
 
 Optional launch arguments are `gpu_python`, `model_dir`, `socket_path` and
-`domain_id`. Their defaults use the existing deployment directory, socket
+`domain_id`. The default model directory is `~/husky_ws/models/transformer`, and
+the GPU interpreter remains `~/transformer_deployment/venv/bin/python`. For a
+checkout elsewhere, pass `model_dir:=/absolute/path/to/repo/models/transformer`.
+The default socket is
 `/tmp/husky_policy_stage1.sock`, and domain 42. Only use another domain after
 checking that it is isolated. The acceptance client currently targets domain 42
 and the default topic names.
@@ -86,7 +92,7 @@ cd ~/transformer_deployment/checks/workspace_interface
 python3 ~/husky_ws/src/husky_transformer_policy/test/check_transport.py
 ~/transformer_deployment/venv/bin/python \
   ~/husky_ws/src/husky_transformer_policy/test/check_model_contract.py \
-  --model-dir ~/transformer_deployment/model
+  --model-dir ~/husky_ws/models/transformer
 python3 ~/husky_ws/src/husky_transformer_bridge/test/check_ros.py
 ```
 
@@ -147,7 +153,7 @@ With the workspace overlay sourced, run outside the repository:
 ```bash
 ~/transformer_deployment/venv/bin/python \
   ~/husky_ws/src/husky_transformer_policy/test/check_history.py \
-  --model-dir ~/transformer_deployment/model \
+  --model-dir ~/husky_ws/models/transformer \
   --recording ~/transformer_deployment/benchmarks/history_sample.npz
 ```
 

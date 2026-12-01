@@ -1,0 +1,5 @@
+# Preserve the verified deployment bytes on Windows and Linux.
+model.pt -text
+config.json -text
+ad_transformer.py -text
+ad_online.py -text

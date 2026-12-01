@@ -31,6 +31,6 @@ def start(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('gpu_python', default_value='~/transformer_deployment/venv/bin/python'),
-        DeclareLaunchArgument('model_dir', default_value='~/transformer_deployment/model'),
+        DeclareLaunchArgument('model_dir', default_value='~/husky_ws/models/transformer'),
         DeclareLaunchArgument('socket_path', default_value='/tmp/husky_policy_candidates.sock'),
         OpaqueFunction(function=start)])

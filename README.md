@@ -27,8 +27,10 @@ The validated execution loop runs only in an isolated Gazebo environment.
 | Gazebo execution and history updates | [Simulation guide](bench/transformer_execution/README.md) · [Results](bench/transformer_execution/RESULTS.md) |
 | Model setup and recorded replay | [Deployment](docs/transformer/README.md) · [Input contract](docs/transformer/CONTRACT.txt) |
 
-Weights and the GPU Python environment live in `~/transformer_deployment`, outside
-Git. Follow the guides for build order, environment setup and isolated ROS domains.
+The four required model files (`model.pt`, `config.json`, `ad_transformer.py`,
+`ad_online.py`) are included in [models/transformer](models/transformer).
+The GPU Python environment remains in `~/transformer_deployment/venv`, outside Git.
+Follow the guides for build order, environment setup and isolated ROS domains.
 The simulation runner uses Gazebo's differential-drive example, not the full Husky
 model; its results do not establish collision avoidance or field readiness.
 
