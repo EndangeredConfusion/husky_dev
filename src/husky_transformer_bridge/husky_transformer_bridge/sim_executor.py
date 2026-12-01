@@ -26,12 +26,35 @@ class SimExecutor(Node):
         if not 1 <= int(os.environ.get('ROS_DOMAIN_ID', '0')) <= 232 or not os.environ.get('GZ_PARTITION', '').startswith('husky_transformer_stage67'):
             raise RuntimeError('Simulation requires isolated ROS domain and Gazebo partition')
         super().__init__('transformer_sim_executor')
+        # pose_frame 'fixture': odometry starts anywhere and is shifted onto start_cell (diff-drive example).
+        # pose_frame 'map': odometry starts at odom_origin, the spawn pose [x, y, yaw] in the rpi_86_field
+        # world frame, which is the field86 cell-table frame (Husky). Initialization then checks the
+        # robot really is at start_cell, so a wrong spawn or table is refused rather than absorbed.
+        self.declare_parameter('pose_frame', 'fixture')
+        self.declare_parameter('start_cell', [4, 3])
+        self.declare_parameter('start_direction', 0)
+        self.declare_parameter('odom_origin', [0.0, 0.0, 0.0])
+        # A forward primitive is complete within this distance of the target cell centre; the next
+        # primitive still aims at the exact next centre, so the shortfall does not accumulate.
+        # 0.12 m for the diff-drive bench; 1.2 m on the Husky, whose centre cannot get closer than
+        # ~1.0 m to cells with a planter on the centre, and needs ~1.1 m to turn there.
+        self.declare_parameter('reach_radius_m', .12)
+        self.reach_radius = float(self.get_parameter('reach_radius_m').value)
+        if not 0 < self.reach_radius <= 2:
+            raise ValueError('reach_radius_m must be in (0, 2]')
+        self.pose_frame = self.get_parameter('pose_frame').value
+        if self.pose_frame not in ('fixture', 'map'):
+            raise ValueError("pose_frame must be 'fixture' or 'map'")
+        self.odom_origin = tuple(float(v) for v in self.get_parameter('odom_origin').value)
+        if len(self.odom_origin) != 3 or not all(math.isfinite(v) for v in self.odom_origin):
+            raise ValueError('odom_origin must be three finite numbers [x, y, yaw]')
         self.table = CellTable.load(default_table_path())
         self.pose = self.offset = None
         self.pose_time = 0.0
         self.pose_seq = 0
         self.last_pose_stamp = None
-        self.cell, self.direction = (4, 3), 0
+        self.cell = tuple(self.get_parameter('start_cell').value)
+        self.direction = int(self.get_parameter('start_direction').value)
         self.engine = None
         self.command = self.primitive = None
         self.paused = True
@@ -75,10 +98,15 @@ class SimExecutor(Node):
         if not all(math.isfinite(v) for v in (p.x, p.y, yaw)):
             self.fail('invalid simulation pose')
             return
-        if self.offset is None:
-            cx, cy = self.table.center(self.cell)
-            self.offset = (cx-p.x, cy-p.y)
-        self.pose = (p.x+self.offset[0], p.y+self.offset[1], yaw)
+        if self.pose_frame == 'map':
+            ox, oy, oyaw = self.odom_origin
+            c, s = math.cos(oyaw), math.sin(oyaw)
+            self.pose = (ox + c*p.x - s*p.y, oy + s*p.x + c*p.y, wrap(yaw + oyaw))
+        else:
+            if self.offset is None:
+                cx, cy = self.table.center(self.cell)
+                self.offset = (cx-p.x, cy-p.y)
+            self.pose = (p.x+self.offset[0], p.y+self.offset[1], yaw)
         self.pose_time = time.monotonic()
         self.pose_seq += 1
 
@@ -102,6 +130,9 @@ class SimExecutor(Node):
                     raise ValueError('Interrupted macro: restart simulation episode and executor before reset')
                 if self.pose is None or time.monotonic()-self.pose_time > 1:
                     raise ValueError('Initialization requires fresh simulation pose')
+                cx, cy = self.table.center(self.cell)
+                if math.hypot(cx-self.pose[0], cy-self.pose[1]) > .5:
+                    raise ValueError(f'Pose {self.pose[:2]} is not at start cell {self.cell} centre {(cx, cy)}')
                 self.engine = MacroExecution(self.plan, OPEN_CELLS, d['lambda_values'])
                 self.finished_ids.clear()
                 self.paused = False
@@ -122,11 +153,14 @@ class SimExecutor(Node):
         except (ValueError, TypeError, KeyError, RuntimeError) as exc:
             self.fail(str(exc))
 
+    def state_message(self, fresh):
+        return String(data=json.dumps(dict(
+            valid=fresh and not self.paused, cell=self.cell, direction=self.direction,
+            busy=self.command is not None, pose_seq=self.pose_seq)))
+
     def tick(self):
         fresh = self.pose is not None and time.monotonic()-self.pose_time <= 1
-        self.observations.publish(String(data=json.dumps(dict(
-            valid=fresh and not self.paused, cell=self.cell, direction=self.direction,
-            busy=self.command is not None, pose_seq=self.pose_seq))))
+        self.observations.publish(self.state_message(fresh))
         if not fresh:
             if self.command is not None:
                 self.fail('simulation localization timeout')
@@ -159,12 +193,12 @@ class SimExecutor(Node):
         elif p['blocked']:
             # Virtual training-grid wall: hold position; require a subsequent pose.
             tx, ty = self.table.center(self.cell)
-            done = self.pose_seq > self.primitive_pose_seq and math.hypot(tx-x, ty-y) < .2
+            done = self.pose_seq > self.primitive_pose_seq and math.hypot(tx-x, ty-y) < max(.2, self.reach_radius)
         else:
             tx, ty = self.table.center(p['end'])
             distance = math.hypot(tx-x, ty-y)
             error = wrap(math.atan2(ty-y, tx-x)-yaw)
-            done = distance < .12
+            done = distance < self.reach_radius
             cmd.angular.z = max(-1., min(1., 2*error))
             cmd.linear.x = min(1., distance) if abs(error) < .2 else 0.
         if not done:
