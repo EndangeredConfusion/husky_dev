@@ -23,7 +23,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-"$deployment/venv/bin/python" -m husky_transformer_policy.policy_worker --model-dir "$deployment/model" --socket "$BENCH_SOCKET" >worker.log 2>&1 &
+"$deployment/venv/bin/python" -m husky_transformer_policy.policy_worker --model-dir "$HUSKY_WS/models/transformer" --socket "$BENCH_SOCKET" >worker.log 2>&1 &
 worker=$!
 children+=("$worker")
 /opt/ros/jazzy/lib/tf2_ros/static_transform_publisher --frame-id map --child-frame-id bench_base >tf.log 2>&1 &

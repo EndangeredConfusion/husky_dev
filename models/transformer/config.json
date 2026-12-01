@@ -1,0 +1,52 @@
+{
+  "seed": 0,
+  "model": {
+    "width": 128,
+    "heads": 4,
+    "layers": 4,
+    "max_decisions": 2400,
+    "dropout": 0.0,
+    "input_mode": "lambda_prefix"
+  },
+  "decisions": 2400,
+  "batch": 4,
+  "learning_rate": 3e-05,
+  "before_goal_weight": 50.0,
+  "updates": 1000000,
+  "checkpoint_every": 100000,
+  "collapse_policy": {
+    "block_updates": 10000,
+    "min_update": 100000,
+    "min_reference_accuracy": 0.8,
+    "accuracy_drop": 0.2,
+    "loss_multiplier": 3.0,
+    "loss_floor": 0.7,
+    "patience": 3,
+    "best_loss": null,
+    "reference_accuracy": null,
+    "streak": 0,
+    "ce_sum": 0.0,
+    "correct_sum": 0.0,
+    "count": 0
+  },
+  "parameters": 1718532,
+  "initial_weights_sha256": "3326a1f171a6cd165b67c779dbd5f96589d62924d31c6fd4d18595b9b769f8d4",
+  "dataset_sha256": "b6853d107f5b005f20594db5998b6de35e75167208eaa9a1767a23c30edcbb16",
+  "resume": null,
+  "start_update": 0,
+  "source_hashes": {
+    "train_ad_prefix.py": "51396132055438642501b308acf2d94979d2bd02f82021cab8b02483d3e49e24",
+    "train_ad_long.py": "dcb512f03205484b4cb038faaf95569624ae2d43bcea1031dd056314eb3da752",
+    "ad_transformer.py": "d8254e43d2514d893e85bb85590dcc133b40d6a54c1405550facf5534d543b86",
+    "ad_collapse.py": "32fe3b6c12ebea067315a3dbe9c26cebdcb894f66a73f88532087e0b7cbcd346",
+    "ad_objective.py": "252ccdf21375109375c9e4e7be141f8e52e5f4ed5bbd8ac609f9cf4cd3ddd994",
+    "ad_dataset.py": "29178a9a4970896d5ecf2c7bbd58fd76262f464871bb3a561e72d9ca9d42af05",
+    "teacher_history.py": "0ffaaeacfceb00ee022415ceca8a58efb6e9132ecf4c71d1d8ab5a688064f198"
+  },
+  "validation_used": false,
+  "test_used": false,
+  "sampling": "distinct teachers; paired RNG; 10% true start, 10% short 30/100/300, 80% main; uniform band",
+  "input_contract": "lambda_prefix_v1",
+  "torch": "2.10.0+cu128",
+  "gpu": "NVIDIA GeForce RTX 5090"
+}

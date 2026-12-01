@@ -28,7 +28,7 @@ def main():
     p.add_argument('--scenario', choices=['nominal', 'pose_dropout', 'worker_loss', 'heartbeat_loss'], required=True)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--gpu-python', default=str(Path.home()/'transformer_deployment/venv/bin/python'))
-    p.add_argument('--model-dir', default=str(Path.home()/'transformer_deployment/model'))
+    p.add_argument('--model-dir', default=str(Path(__file__).resolve().parents[2]/'models/transformer'))
     a = p.parse_args()
     if not 1 <= int(os.environ.get('ROS_DOMAIN_ID', '0')) <= 232:
         raise RuntimeError('Use an unused nonzero ROS domain')
