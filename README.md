@@ -4,7 +4,8 @@ ROS 2 Jazzy workspace for GPS localization, DQN/Transformer goal selection and p
 planning. The Transformer runs on Jetson GPU using BF16.
 
 **Robot controllers remain disabled by default (`enable_controller=false`).**
-The validated execution loop runs only in an isolated Gazebo environment.
+Execution is validated in isolated Gazebo and stationary bench tests; physical
+motor execution is not enabled.
 
 ## Current status
 
@@ -12,6 +13,10 @@ The validated execution loop runs only in an isolated Gazebo environment.
   bench-tested. Select `policy:=dqn` or `policy:=transformer` in the RL launch files.
 - Gazebo execution → macro feedback → Transformer history: validated for six
   consecutive decisions (30 primitive steps), including nonzero rewards.
+- Physical-chain state validation, A* planning and transactional history are in
+  `husky_transformer_hardware`. A non-moving substitute completed six GPU-backed
+  macros; 29 new unit tests and eight ROS/GPU scenarios passed. Real motion and
+  mounting/map calibration remain pending.
 - Duplicate/stale feedback, lost commit acknowledgments, localization dropout,
   worker loss and coordinator loss have dedicated checks.
 - Full Husky simulation, physical map calibration and hardware execution remain
@@ -24,6 +29,7 @@ The validated execution loop runs only in an isolated Gazebo environment.
 |---|---|
 | GPS reception and NavFn/A* bench | [GPS/planning guide](bench/gps_navfn/README.md) |
 | Transformer candidates, controller off | [Candidate guide](bench/transformer_candidates/README.md) · [Results](bench/transformer_candidates/RESULTS.md) |
+| Physical-chain coordination, stationary bench only | [Hardware guide](bench/transformer_hardware/README.md) · [Results](bench/transformer_hardware/RESULTS.md) |
 | Gazebo execution and history updates | [Simulation guide](bench/transformer_execution/README.md) · [Results](bench/transformer_execution/RESULTS.md) |
 | Model setup and recorded replay | [Deployment](docs/transformer/README.md) · [Input contract](docs/transformer/CONTRACT.txt) |
 
@@ -41,6 +47,12 @@ Execution topics are under `/transformer_sim/`: `odom`, `cmd_vel`, `state`, `com
 verify the field86 coordinate mapping, and retain the execution/history checks.
 One policy decision holds a goal for up to **five primitive steps**, including turns;
 reaching the end of a path is not automatically a completed macro action.
+
+The hardware package does not change the Gazebo launch files, `/transformer_sim/*`
+interfaces or shared execution logic, and cloning/building it starts no services.
+The Jetson GPS service runs separately on ROS domain 0 and publishes `/gps/fix` and
+`/heading`. Use a separate ROS domain for simulation to avoid mixing live and
+synthetic sensor publishers; do not launch the hardware chain alongside Gazebo.
 
 ## Workspace layout
 

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>husky_transformer_hardware</name><version>0.1.0</version>
+  <description>Physical-chain Transformer state and history coordination; no motor output.</description>
+  <maintainer email="xuyaoalice@gmail.com">alice</maintainer>
+  <license>TODO: License declaration</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend><exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend><exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>husky_transformer_bridge</exec_depend>
+  <exec_depend>husky_transformer_policy</exec_depend>
+  <exec_depend>husky_localization</exec_depend><exec_depend>husky_rl</exec_depend>
+  <exec_depend>ament_index_python</exec_depend><exec_depend>launch_ros</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

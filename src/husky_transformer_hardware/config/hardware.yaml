@@ -1,0 +1,22 @@
+/transformer_hw/transformer_hardware_state:
+  ros__parameters:
+    gps_fix_topic: /gps/fix
+    heading_topic: /heading
+    state_topic: /transformer_hw/state
+    timeout_s: 1.0
+    max_sensor_skew_s: 0.25
+    max_horizontal_std_m: 0.5
+    require_rtk: true
+    heading_convention: cw_from_north
+    # Placeholder calibration: remains inhibited until measured and confirmed.
+    antenna_offset_x_m: 0.0
+    antenna_offset_y_m: 0.0
+    heading_offset_rad: 0.0
+    calibration_confirmed: false
+    bench_mode: false
+/transformer_hw/transformer_hardware_coordinator:
+  ros__parameters:
+    enable_controller: false
+    bench_mode: false
+    max_decisions: 0
+    socket_path: /tmp/husky_policy_hardware.sock

@@ -1,0 +1,211 @@
+{
+  "baseline": "75fd8ea",
+  "working_tree": true,
+  "unit_tests_passed": 29,
+  "scenarios": [
+    {
+      "status": "PASS",
+      "scenario": "nominal",
+      "commits": 6,
+      "worker": {
+        "epoch": "758fc811-343d-4249-8347-6caa49828678",
+        "history_version": 6,
+        "history_size": 6,
+        "task_ready": false,
+        "paused": true,
+        "next_episode_start": false,
+        "model_hash": "012765a00264a5b64cc14ef2cd3227a2d2f4d8d03463de4f79a1969c87a53f50",
+        "precision": "bf16",
+        "context": 2400,
+        "peak_cuda_allocated_bytes": 16663040,
+        "peak_cuda_reserved_bytes": 27262976
+      },
+      "no_velocity_topics": true,
+      "no_execute_after_stop": true,
+      "synthetic_inputs": true
+    },
+    {
+      "status": "PASS",
+      "scenario": "duplicate",
+      "commits": 6,
+      "worker": {
+        "epoch": "80ff4e89-ca06-4fa8-a37a-e71e5b8edb4d",
+        "history_version": 6,
+        "history_size": 6,
+        "task_ready": false,
+        "paused": true,
+        "next_episode_start": false,
+        "model_hash": "012765a00264a5b64cc14ef2cd3227a2d2f4d8d03463de4f79a1969c87a53f50",
+        "precision": "bf16",
+        "context": 2400,
+        "peak_cuda_allocated_bytes": 16663040,
+        "peak_cuda_reserved_bytes": 27262976
+      },
+      "no_velocity_topics": true,
+      "no_execute_after_stop": true,
+      "synthetic_inputs": true
+    },
+    {
+      "status": "PASS",
+      "scenario": "bad_feedback",
+      "commits": 0,
+      "worker": {
+        "epoch": "1c89b06b-f792-4b94-a0c8-75bf2eb705a1",
+        "history_version": 0,
+        "history_size": 0,
+        "task_ready": false,
+        "paused": true,
+        "next_episode_start": true,
+        "model_hash": "012765a00264a5b64cc14ef2cd3227a2d2f4d8d03463de4f79a1969c87a53f50",
+        "precision": "bf16",
+        "context": 2400,
+        "peak_cuda_allocated_bytes": 16596992,
+        "peak_cuda_reserved_bytes": 27262976
+      },
+      "no_velocity_topics": true,
+      "no_execute_after_stop": true,
+      "synthetic_inputs": true
+    },
+    {
+      "status": "PASS",
+      "scenario": "cancel",
+      "commits": 0,
+      "worker": {
+        "epoch": "3a831292-f856-4e92-bf9f-113e5fad574a",
+        "history_version": 0,
+        "history_size": 0,
+        "task_ready": false,
+        "paused": true,
+        "next_episode_start": true,
+        "model_hash": "012765a00264a5b64cc14ef2cd3227a2d2f4d8d03463de4f79a1969c87a53f50",
+        "precision": "bf16",
+        "context": 2400,
+        "peak_cuda_allocated_bytes": 16596992,
+        "peak_cuda_reserved_bytes": 27262976
+      },
+      "no_velocity_topics": true,
+      "no_execute_after_stop": true,
+      "synthetic_inputs": true
+    },
+    {
+      "status": "PASS",
+      "scenario": "pose_dropout",
+      "commits": 0,
+      "worker": {
+        "epoch": "705eb8a3-059a-4ad6-911d-5ba0363e92a4",
+        "history_version": 0,
+        "history_size": 0,
+        "task_ready": false,
+        "paused": true,
+        "next_episode_start": true,
+        "model_hash": "012765a00264a5b64cc14ef2cd3227a2d2f4d8d03463de4f79a1969c87a53f50",
+        "precision": "bf16",
+        "context": 2400,
+        "peak_cuda_allocated_bytes": 16596992,
+        "peak_cuda_reserved_bytes": 27262976
+      },
+      "no_velocity_topics": true,
+      "no_execute_after_stop": true,
+      "synthetic_inputs": true
+    },
+    {
+      "status": "PASS",
+      "scenario": "executor_loss",
+      "commits": 0,
+      "worker": {
+        "epoch": "e850fc97-2952-4258-93ff-7675c0e3fc85",
+        "history_version": 0,
+        "history_size": 0,
+        "task_ready": false,
+        "paused": true,
+        "next_episode_start": true,
+        "model_hash": "012765a00264a5b64cc14ef2cd3227a2d2f4d8d03463de4f79a1969c87a53f50",
+        "precision": "bf16",
+        "context": 2400,
+        "peak_cuda_allocated_bytes": 16596992,
+        "peak_cuda_reserved_bytes": 27262976
+      },
+      "no_velocity_topics": true,
+      "no_execute_after_stop": true,
+      "synthetic_inputs": true
+    },
+    {
+      "status": "PASS",
+      "scenario": "worker_loss",
+      "commits": 0,
+      "worker": null,
+      "no_velocity_topics": true,
+      "no_execute_after_stop": true,
+      "synthetic_inputs": true
+    },
+    {
+      "status": "PASS",
+      "scenario": "coordinator_loss",
+      "commits": 0,
+      "worker": {
+        "epoch": "34218985-9160-4d61-ad5d-a8e42588a6dc",
+        "history_version": 0,
+        "history_size": 0,
+        "task_ready": true,
+        "paused": false,
+        "next_episode_start": true,
+        "model_hash": "012765a00264a5b64cc14ef2cd3227a2d2f4d8d03463de4f79a1969c87a53f50",
+        "precision": "bf16",
+        "context": 2400,
+        "peak_cuda_allocated_bytes": 16596992,
+        "peak_cuda_reserved_bytes": 27262976
+      },
+      "no_velocity_topics": true,
+      "no_execute_after_stop": true,
+      "synthetic_inputs": true
+    }
+  ],
+  "host_clock_comparison": {
+    "method": "five samples over established SSH connection",
+    "samples": [
+      {
+        "offset_s": 0.0001983642578125,
+        "uncertainty_s": 0.0004611015319824219
+      },
+      {
+        "offset_s": 4.482269287109375e-05,
+        "uncertainty_s": 0.0004329681396484375
+      },
+      {
+        "offset_s": 1.0728836059570312e-05,
+        "uncertainty_s": 0.0004018545150756836
+      },
+      {
+        "offset_s": 3.170967102050781e-05,
+        "uncertainty_s": 0.00036072731018066406
+      },
+      {
+        "offset_s": 7.867813110351562e-06,
+        "uncertainty_s": 0.0003829002380371094
+      }
+    ]
+  },
+  "source_sha256": {
+    "src/husky_transformer_hardware/setup.cfg": "ba37854c2ae793260173a95b347468abd34e4eee39226700974dbad4e0a1b00c",
+    "src/husky_transformer_hardware/package.xml": "f5c9e255a18e6b29a0cb3d5606adb81ce08f21964262ec23ffedde55930ab60f",
+    "src/husky_transformer_hardware/setup.py": "e442644408c01dae77ee2ecb68eee81a81ceeefe324b31aca783ceb23baf5a79",
+    "src/husky_transformer_hardware/husky_transformer_hardware/hardware_state.py": "bc55880c6541dc7f83261ab59be0deba180fde338342c183ab1b93ae7e40dfc9",
+    "src/husky_transformer_hardware/husky_transformer_hardware/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "src/husky_transformer_hardware/husky_transformer_hardware/hardware_coordinator.py": "8fc166c008c42bfebcc3cc40cbc340274055371ec7df251cf3909653c9881c7f",
+    "src/husky_transformer_hardware/husky_transformer_hardware/hardware_session.py": "7e2f94be2be365cd5c55acb9caa0eaec5f30c5576087125c3703f8ede9a64cfb",
+    "src/husky_transformer_hardware/husky_transformer_hardware/hardware_state_node.py": "e72805c5f7133dd8a0965d21ed4cc06d67c12ac4e73b21b020ab2bc7785ce7d6",
+    "src/husky_transformer_hardware/husky_transformer_hardware/hardware_bench_stub.py": "cd74a9377f1065f135a8ff71a018193664f0dd057c933ced889ce10dfc3a88aa",
+    "src/husky_transformer_hardware/resource/husky_transformer_hardware": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "src/husky_transformer_hardware/config/hardware.yaml": "b77ed82405fc20541c0f46ea36579f3b610f7866d8bad1622edb6d8de005e20e",
+    "src/husky_transformer_hardware/test/test_hardware_session.py": "3719e02282ac606ec839e7ac9c8cf8e202e0cabe2a3737dc1bb5b0b17d9da688",
+    "src/husky_transformer_hardware/test/test_hardware_state.py": "3ad82048eb42cf95d437e1acb170f2628eaba97a06857a49723a7703490c7f47",
+    "src/husky_transformer_hardware/launch/hardware.launch.py": "270f3e87b5b446019796633a42bc65d7b34ed4b5532804737e9c510b1eeca65d",
+    "bench/transformer_hardware/gps_supervisor.py": "b2290150b649f850c223d08399313e2ba4f325690038d2e1122298c33e2a1607",
+    "bench/transformer_hardware/gps-service.sh": "e4f5f104f1fd8ba06d6e4657b39b383650f8e4d9b093dc69ed55c8d70b01e623",
+    "bench/transformer_hardware/build.sh": "0327cc21e0741ab77d290e7c19194fc55dc0b52ffd60a6c7f955996fc05f7a12",
+    "bench/transformer_hardware/husky-gps.service": "bceb1064fbb817de41eed79eeb90c7ba83ea3e357f830c3989dfceeaf63bf8d0",
+    "bench/transformer_hardware/run_bench.py": "b423891978434d545357b23a1a7c04ab23a50b0d9e91291693221a0d2606048e",
+    "bench/transformer_hardware/deployment.json": "8844a3ada260e60bd0128ee9a37e4d09ec14d1ba8ecd55c5e60230f868cf870b",
+    "bench/transformer_hardware/check_readonly_launch.py": "80ebe19a3f48909825e7414336fdd563aa47ce6813dc31a0cd432ab721cdb9bf"
+  }
+}
