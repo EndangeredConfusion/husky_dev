@@ -1,0 +1,16 @@
+[Unit]
+Description=Husky GPS and dual-antenna heading only (no controller)
+After=network-online.target chrony.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jetson
+SupplementaryGroups=dialout
+ExecStart=/bin/bash /home/jetson/husky_ws/bench/transformer_hardware/gps-service.sh
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+{
+  "robot": "a200-0679",
+  "jetson": "192.168.131.5",
+  "husky": "192.168.131.1",
+  "robot_ros_domain": 0,
+  "hardware_namespace": "/transformer_hw",
+  "bench_namespace": "/transformer_hw/bench",
+  "enable_controller": false,
+  "physical_executor_implemented": false,
+  "future_velocity_input": "/cmd_vel",
+  "future_velocity_type": "geometry_msgs/msg/TwistStamped",
+  "velocity_mux_output_do_not_bypass": "/platform/cmd_vel",
+  "gps_service": "husky-gps.service",
+  "time_authority": "Jetson RTC seeded from trusted operator UTC; Husky follows Jetson chrony",
+  "offline_time_note": "Local stratum is not proof of Internet/GNSS time synchronization. Check after power loss.",
+  "calibration_confirmed": false,
+  "initial_logical_direction": "Must be supplied explicitly after heading/map alignment"
+}

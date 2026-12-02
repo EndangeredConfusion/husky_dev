@@ -3,6 +3,8 @@ install/
 log/
 build_candidates/
 install_candidates/
+build_hardware/
+install_hardware/
 
 **/__pycache__/
 **/*.pyc
