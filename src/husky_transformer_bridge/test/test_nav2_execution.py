@@ -120,3 +120,97 @@ def test_clear_point_beside_blocked_centre_leans_to_next_cell():
     d = math.hypot(x - 8.0, y)
     assert 1.3 < d <= 1.5 and x > 8.0  # just outside the inflation, on the side towards (13,1)
     assert Nav2Executor.clear_point(executor(costmap=None), (12, 1), (13, 1)) is None
+
+
+def test_grass_mask_frees_pavement_shapes_only():
+    from husky_transformer_bridge.grass_mask import grass_grid, pavement_shapes
+    sdf = ('<model name="pavement"><link>'
+           '<visual name="a"><pose>2 0 0.02 0 0 1.5707963</pose><geometry><box><size>4 1 0.002</size></box></geometry></visual>'
+           '<visual name="b"><pose>-2 0 0.02 0 0 0</pose><geometry><cylinder><radius>1</radius><length>0.002</length></cylinder></geometry></visual>'
+           '</link></model><model name="grass"></model>')
+    shapes = pavement_shapes(sdf)
+    assert [s[0] for s in shapes] == ['box', 'disc']
+    g = grass_grid(shapes, -4, -3, 80, 60, .1, 0.0)  # x -4..4, y -3..3
+    at = lambda x, y: g[int((y + 3) / .1), int((x + 4) / .1)]
+    assert at(2, 1.8) == 0 and at(2.6, 0) == 100   # box turned north: 1 m wide, 4 m long
+    assert at(-2, .9) == 0 and at(-2, 1.1) == 100  # disc radius 1
+    assert at(0, 0) == 100
+
+
+def walk_grid(blocked_x=None):
+    """Costmap 30 x 10 m, origin (-5,-5): a 2.6 m walk along y=0 (free), lethal elsewhere;
+    optionally a wall across the walk at x=blocked_x."""
+    g = OccupancyGrid()
+    g.info.resolution, g.info.width, g.info.height = .1, 300, 100
+    g.info.origin.position.x, g.info.origin.position.y = -5.0, -5.0
+    data = []
+    for j in range(100):
+        for i in range(300):
+            x, y = -5 + (i+.5)*.1, -5 + (j+.5)*.1
+            wall = blocked_x is not None and abs(x - blocked_x) < .3
+            data.append(100 if abs(y) > 1.3 or wall else 0)
+    g.data = data
+    return g
+
+
+def test_cut_needs_an_obstacle_across_the_whole_walk():
+    e = NS(costmap=walk_grid(), table=TABLE, cut_halfwidth=2.0)
+    assert not Nav2Executor.cut(e, (11, 1), (12, 1))           # open walk
+    e.costmap = walk_grid(blocked_x=4.0)
+    assert Nav2Executor.cut(e, (11, 1), (12, 1))               # wall across it
+    assert not Nav2Executor.cut(e, (12, 1), (13, 1))           # next leg is clear
+
+
+def test_route_keeps_corners_and_last_cell_in_range():
+    centres = {(1, 1): (0., 0.), (2, 1): (7., 0.), (3, 1): (14., 0.), (3, 2): (14., 7.), (3, 3): (14., 14.)}
+    e = NS(engine=NS(path=[(2, 1), (3, 1), (3, 2), (3, 3)]), pose=(0., 0., 0.), horizon=18.0, detour_range=8.0,
+           table=NS(center=lambda c: centres[tuple(c)]), detours={}, costmap=None,
+           get_logger=lambda: NS(info=print))
+    e.blocked = lambda c: False
+    e.cost_at = lambda p: 0
+    e.stop_for = lambda c: Nav2Executor.stop_for(e, c)
+    stops = Nav2Executor.route(e, {'start': (1, 1), 'end': (2, 1)})
+    # (2,1) straight through: left to Nav2; (3,1) corner; (3,2) last within 18 m; (3,3) at 19.8 m is out
+    assert [c for c, _ in stops] == [(3, 1), (3, 2)]
+
+
+def test_reroute_closes_cell_and_replans():
+    e = Nav2Executor.__new__(Nav2Executor)
+    e.reroutes, e.max_reroutes, e.closed, e.detours, e.cell = 0, 3, set(), {}, (11, 1)
+    e.engine = NS(open_cells={(11, 1), (12, 1)}, pending={'x': 1}, path=[(12, 1)])
+    e.primitive, e.cancel_drive = {'x': 1}, lambda: None
+    e.get_logger = lambda: NS(warn=lambda *a: None)
+    Nav2Executor.reroute(e, (12, 1), 'blocked')
+    assert e.closed == {(12, 1)} and (12, 1) not in e.engine.open_cells
+    assert e.engine.pending is None and e.engine.path == [] and e.primitive is None
+
+
+def test_stale_detour_is_dropped_and_far_cells_are_not_detoured():
+    centres = {(1, 1): (0., 0.), (2, 1): (7., 0.), (3, 1): (14., 0.)}
+    e = NS(engine=NS(path=[(2, 1), (3, 1)]), pose=(0., 0., 0.), horizon=20.0, detour_range=8.0,
+           table=NS(center=lambda c: centres[tuple(c)]), detours={(2, 1): (7., 1.5)}, costmap=None,
+           get_logger=lambda: NS(info=lambda *a: None))
+    e.cost_at = lambda p: 100 if p == (7., 1.5) else 0       # old detour point is now an obstacle
+    e.blocked = lambda c: True
+    e.clear_point = lambda c, n: (7., -1.5)
+    e.stop_for = lambda c: Nav2Executor.stop_for(e, c)
+    stops = Nav2Executor.route(e, {'start': (1, 1), 'end': (2, 1)})
+    assert e.detours == {(2, 1): (7., -1.5)}                 # re-picked; (3,1) at 14 m not decided yet
+    assert [p for _, p in stops] == [(7., -1.5), (14., 0.)]
+
+
+def test_unanswered_nav2_state_request_is_retried():
+    import time as t
+    e = Nav2Executor.__new__(Nav2Executor)
+    sent, removed = [], []
+    class Fut:
+        def add_done_callback(self, cb): pass
+    e.nav2_active, e.nav2_state_call, e.nav2_state_sent = False, None, 0.0
+    e.nav2_state = NS(service_is_ready=lambda: True, call_async=lambda req: sent.append(1) or Fut(),
+                      remove_pending_request=removed.append)
+    e.poll_nav2()
+    e.poll_nav2()                                   # still waiting: no second request
+    assert len(sent) == 1
+    e.nav2_state_sent = t.monotonic() - 5           # no reply for 5 s
+    e.poll_nav2()
+    assert len(sent) == 2 and len(removed) == 1

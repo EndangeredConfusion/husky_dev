@@ -10,9 +10,10 @@ primitives (right turns and blocked forwards included), reported one by one and 
   forward          confirmed when the robot is within reach_radius_m of the cell centre, or within
                    pass_radius_m of it and already heading on to the next cell (see passed()).
 
-Nav2 (NavigateThroughPoses, map = cell-table frame, lidar costmaps) is sent the cell being
-entered and the next cell on the macro's A* path towards its goal. The robot drives through
-cells instead of stopping at each one. If Nav2's global costmap (built from the lidar) shows an
+Nav2 (NavigateThroughPoses, map = cell-table frame, lidar costmaps) is sent the macro's A* path
+up to route_horizon_m ahead, as its corner cells only (plus detour points and the last cell in
+range), so the robot drives one straight line down each walk instead of re-aiming at every cell.
+The robot drives through cells instead of stopping at each one. If Nav2's global costmap (built from the lidar) shows an
 obstacle on the entered cell's centre (cells (4,1) and (12,1) have a planter on the centre),
 the centre is replaced by the nearest clear point beside it (no inflation cost, so the robot
 can turn there), leaning towards the next cell; the robot drives through that point, which
@@ -20,6 +21,16 @@ counts as passing the cell. Aiming at the blocked centre itself drives the robot
 into the obstacle, where it cannot turn; leaving the cell out lets it cut across the field and
 never pass the cell. Once a cell is confirmed the poses are resent without it, so Nav2 never
 turns back for it. At the path's end only the goal cell is sent.
+
+Re-routing: if the costmap shows the walk between the current cell and the one being entered
+cut (some cross-section within cut_halfwidth_m of the straight leg has no free cell), that cell
+is closed for the rest of the episode: removed from the
+open cells (a forward into it becomes a blocked forward, like a wall in training) and from A*,
+and the macro re-plans from the current cell, which counts as an A* event as in training. The
+unreported primitive is discarded, so history only holds primitives that happened. A cell, not
+the link, is closed: the pathfinding grid has no per-link walls. After max_reroutes in one macro
+the decision fails. A Nav2 abort alone is not taken as a blocked walk (its controller also gives
+up when squeezing past a planter): the goal is resent, up to max_retries times per primitive.
 
 An 'initialize' that arrives before Nav2's navigator is active is held and completed once it
 is (Nav2 can take over a minute to start), instead of accepting work Nav2 would reject.
@@ -52,6 +63,19 @@ class Nav2Executor(SimExecutor):
         self.declare_parameter('pass_radius_m', 2.0)
         self.idle_stop = float(self.get_parameter('idle_stop_s').value)
         self.pass_radius = float(self.get_parameter('pass_radius_m').value)
+        self.declare_parameter('route_horizon_m', 20.0)
+        self.declare_parameter('cut_halfwidth_m', 2.0)
+        self.declare_parameter('max_reroutes', 3)
+        self.declare_parameter('detour_range_m', 8.0)
+        self.declare_parameter('max_retries', 2)
+        self.max_retries = int(self.get_parameter('max_retries').value)
+        self.retries = 0
+        self.detour_range = float(self.get_parameter('detour_range_m').value)
+        self.horizon = float(self.get_parameter('route_horizon_m').value)
+        self.cut_halfwidth = float(self.get_parameter('cut_halfwidth_m').value)
+        self.max_reroutes = int(self.get_parameter('max_reroutes').value)
+        self.closed = set()  # cells found impassable this episode
+        self.reroutes = 0
         self.nav = ActionClient(self, NavigateThroughPoses,
                                 '/' + self.get_parameter('namespace').value + '/navigate_through_poses')
         self.goal_cell = self.goal_handle = None  # goal_cell: ((cell, (x, y)), ...) last sent
@@ -60,6 +84,7 @@ class Nav2Executor(SimExecutor):
         self.nav2_active = False
         self.pending_init = None
         self.nav2_state_call = None
+        self.nav2_state_sent = 0.0
         self.nav2_state = self.create_client(
             GetState, '/' + self.get_parameter('namespace').value + '/bt_navigator/get_state')
         self.create_timer(1.0, self.poll_nav2)
@@ -73,10 +98,16 @@ class Nav2Executor(SimExecutor):
     # ── Nav2 readiness ───────────────────────────────────────────────────────
 
     def poll_nav2(self):
-        if self.nav2_active or self.nav2_state_call is not None or not self.nav2_state.service_is_ready():
+        if self.nav2_active or not self.nav2_state.service_is_ready():
             return
-        self.nav2_state_call = self.nav2_state.call_async(GetState.Request())
-        self.nav2_state_call.add_done_callback(self.on_nav2_state)
+        if self.nav2_state_call is not None:
+            if time.monotonic() - self.nav2_state_sent < 3.0:
+                return
+            # No reply (a request made while Nav2 starts can be lost): ask again.
+            self.nav2_state.remove_pending_request(self.nav2_state_call)
+        self.nav2_state_sent = time.monotonic()
+        call = self.nav2_state_call = self.nav2_state.call_async(GetState.Request())
+        call.add_done_callback(lambda f: self.on_nav2_state(f) if f is self.nav2_state_call else None)
 
     def on_nav2_state(self, future):
         self.nav2_state_call = None
@@ -100,9 +131,110 @@ class Nav2Executor(SimExecutor):
             return
         if op == 'stop':
             self.pending_init = None
+        if op == 'initialize':
+            self.closed.clear()
+        if op == 'execute':
+            self.reroutes = 0
         super().on_command(msg)
 
+    def plan(self, start, goal):
+        if not self.closed:
+            return super().plan(start, goal)
+        from pathfinding.core.diagonal_movement import DiagonalMovement
+        from pathfinding.core.grid import Grid
+        from pathfinding.finder.a_star import AStarFinder
+        from husky_transformer_bridge.sim_executor import WALKABILITY_MATRIX
+        matrix = WALKABILITY_MATRIX.tolist()
+        for x, y in self.closed:
+            matrix[y][x] = 0
+        grid = Grid(matrix=matrix)
+        path, _ = AStarFinder(diagonal_movement=DiagonalMovement.never).find_path(
+            grid.node(*start), grid.node(*goal), grid)
+        return [(n.x, n.y) for n in path]
+
     # ── Nav2 goal handling ───────────────────────────────────────────────────
+
+    def route(self, p):
+        """Stops for Nav2: path cells from the one being entered, up to route_horizon_m from the robot
+        (at least one), keeping corners, detoured cells and the last; straight-through cells are left
+        to the costmaps, which keep the robot on the walk."""
+        cells = [tuple(c) for c in self.engine.path] or [tuple(p['end'])]
+        x, y = self.pose[:2]
+        ahead = [cells[0]] + [c for c in cells[1:] if math.hypot(*(a-b for a, b in zip(self.table.center(c), (x, y)))) <= self.horizon]
+        ahead = ahead[:next((i for i in range(1, len(ahead)) if ahead[i] != cells[i]), len(ahead))]  # contiguous
+        stops, prev = [], tuple(p['start'])
+        for i, cell in enumerate(ahead):
+            nxt = cells[i+1] if i+1 < len(cells) else None
+            # Only decide detours within detour_range_m (the lidar marks obstacles to 6 m; from
+            # further a planter is half seen), and drop one the costmap has since marked.
+            near = math.hypot(*(a-b for a, b in zip(self.table.center(cell), (x, y)))) <= self.detour_range
+            if cell in self.detours and self.cost_at(self.detours[cell]) >= 99:  # now inscribed/lethal
+                del self.detours[cell]
+            if nxt and near and cell not in self.detours and self.blocked(cell):
+                point = self.clear_point(cell, nxt)
+                if point is not None:
+                    self.detours[cell] = point
+                    self.get_logger().info(f'cell {cell} centre blocked; passing it via {point[0]:.1f}, {point[1]:.1f}')
+            corner = nxt is None or (cell[0]-prev[0], cell[1]-prev[1]) != (nxt[0]-cell[0], nxt[1]-cell[1])
+            if corner or cell in self.detours or i == len(ahead)-1:
+                stops.append(self.stop_for(cell))
+            prev = cell
+        return tuple(stops)
+
+    def cost_at(self, point):
+        """Global costmap value at (x, y); 0 without a costmap or outside it."""
+        grid = self.costmap
+        if grid is None:
+            return 0
+        info = grid.info
+        i = int((point[0] - info.origin.position.x) / info.resolution)
+        j = int((point[1] - info.origin.position.y) / info.resolution)
+        return grid.data[j*info.width + i] if 0 <= i < info.width and 0 <= j < info.height else 0
+
+    def cut(self, start, end):
+        """True if some cross-section of the straight leg start -> end, within cut_halfwidth_m either
+        side, has no free costmap cell (all inscribed or lethal): an obstacle across the whole walk.
+        Unknown cells count as free."""
+        grid = self.costmap
+        if grid is None:
+            return False
+        (sx, sy), (ex, ey) = self.table.center(start), self.table.center(end)
+        length = math.hypot(ex-sx, ey-sy)
+        if length == 0:
+            return False
+        ux, uy = (ex-sx)/length, (ey-sy)/length
+        info = grid.info
+        res, ox, oy = info.resolution, info.origin.position.x, info.origin.position.y
+        steps = int(self.cut_halfwidth / res)
+        for k in range(int(length / res) + 1):
+            cx, cy = sx + ux*k*res, sy + uy*k*res
+            seen = free = False
+            for m in range(-steps, steps+1):
+                i, j = int((cx - uy*m*res - ox) / res), int((cy + ux*m*res - oy) / res)
+                if not (0 <= i < info.width and 0 <= j < info.height):
+                    continue
+                seen = True
+                if grid.data[j*info.width + i] < 99:
+                    free = True
+                    break
+            if seen and not free:
+                return True
+        return False
+
+    def reroute(self, cell, why):
+        """Close cell for the episode and re-plan the macro from the current cell (an A* event)."""
+        self.reroutes += 1
+        if self.reroutes > self.max_reroutes:
+            self.fail(f'{why}; gave up after {self.max_reroutes} re-routes')
+            return
+        self.closed.add(tuple(cell))
+        self.engine.open_cells.discard(tuple(cell))
+        self.engine.pending = None
+        self.engine.path = []
+        self.primitive = None
+        self.detours.pop(tuple(cell), None)
+        self.cancel_drive()
+        self.get_logger().warn(f'{why}; closing cell {tuple(cell)} and re-planning from {tuple(self.cell)}')
 
     def lookahead(self):
         """Cell after the one being entered on the macro's A* path, or None at the path's end."""
@@ -154,7 +286,13 @@ class Nav2Executor(SimExecutor):
         if serial != self.goal_serial or status in (GoalStatus.STATUS_SUCCEEDED, GoalStatus.STATUS_CANCELED):
             return
         # Aborted while it was still the current goal: Nav2 could not get there.
-        if self.command is not None and self.primitive is not None:
+        p = self.primitive
+        if self.command is not None and p is not None and self.retries < self.max_retries:
+            self.retries += 1
+            self.get_logger().warn(f'Nav2 goal through cells {[c for c, _ in self.goal_cell]} ended with '
+                                   f'status {status}; resending ({self.retries}/{self.max_retries})')
+            self.goal_cell = self.goal_handle = None  # next tick resends
+        elif self.command is not None and p is not None:
             self.fail(f'Nav2 goal through cells {[c for c, _ in self.goal_cell]} ended with status {status}')
         else:
             self.goal_cell = self.goal_handle = None
@@ -259,15 +397,11 @@ class Nav2Executor(SimExecutor):
             p = self.primitive
             if p['primitive_action'] == 2 and not p['blocked']:
                 following = self.lookahead()
-                end = tuple(p['end'])
-                if following and end not in self.detours and self.blocked(end):
-                    point = self.clear_point(end, following)
-                    if point is not None:
-                        self.detours[end] = point
-                        self.get_logger().info(f'cell {end} centre blocked; passing it via {point[0]:.1f}, {point[1]:.1f}')
+                if self.cut(p['start'], p['end']):
+                    self.reroute(p['end'], f'walk from {tuple(p["start"])} to {tuple(p["end"])} is blocked')
+                    continue
                 try:
-                    route = (self.stop_for(end),) + ((self.stop_for(following),) if following else ())
-                    self.drive_to(route, self.table.center(p['start']))
+                    self.drive_to(self.route(p), self.table.center(p['start']))
                 except RuntimeError as exc:
                     self.fail(str(exc))
                     return
@@ -285,6 +419,7 @@ class Nav2Executor(SimExecutor):
         p = self.primitive
         self.cell, self.direction = p['end'], p['direction']
         self.detours.pop(tuple(self.cell), None)
+        self.retries = 0
         macro_done = self.engine.confirm(self.cell, self.direction)
         self.send('primitive_completed', primitive=self.engine.trace[-1])
         self.primitive = None

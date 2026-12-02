@@ -150,9 +150,25 @@ ros2 launch husky_transformer_bridge husky_sim.launch.py use_rviz:=true
 - `use_rviz:=true` opens RViz (`husky_bringup/config/sim.rviz`) in the GPS-anchored `map` frame.
   The map frame appears once GPS is publishing; costmaps and the plan once Nav2 is active.
 - `headless:=true` drops the Gazebo window. Use it on a machine without a GPU (see Known limit).
-- `socket_path:=/tmp/run/policy.sock` also starts the coordinator, which asks the policy worker
-  (Jetson GPU, see `docs/transformer/README.md`) for each decision. Without it, decisions come
+- `policy:=cpu` runs the Transformer policy (`models/transformer`) on this machine's CPU and the
+  coordinator, so the policy chooses each goal; no NVIDIA GPU needed. `max_decisions` (20) ends
+  the run. `policy:=cuda` does the same with the GPU worker (Jetson). `socket_path:=...` starts
+  only the coordinator, for a worker started separately. Without any of these, decisions come
   from the test script below.
+
+  One-time CPU setup (CPU-only PyTorch in its own venv, ~200 MB; system Python is untouched):
+
+  ```bash
+  python3 -m venv --without-pip ~/transformer_deployment/venv-cpu
+  pip --python ~/transformer_deployment/venv-cpu/bin/python install \
+    --index-url https://download.pytorch.org/whl/cpu torch==2.10.0
+  pip --python ~/transformer_deployment/venv-cpu/bin/python install numpy==1.26.4
+  ```
+
+  The CPU worker uses the same checkpoint and BF16 autocast as the Jetson, but CPU kernels round
+  differently, so logits can differ slightly and a close call can flip; use it to exercise the
+  loop, and the Jetson for results. Inference takes milliseconds with a short history and ~1.5 s
+  near the full 2400-step context, so the coordinator's RPC timeout is 5 s with `policy:=cpu`.
 
 Terminal 2, fixed decisions instead of the policy (same sourcing and exports as terminal 1):
 
@@ -198,6 +214,10 @@ reported per primitive and then as `completed`, and history is committed every m
   `husky_transformer_bridge/config/nav2_field86.yaml` (Clearpath's a200 file with the changes
   listed at its top: Regulated Pure Pursuit instead of MPPI, Theta* instead of NavFn, absolute
   lidar topics, and lidar obstacles marked to 6 m in the global costmap).
+  Grass is off limits: `grass_mask` draws the world file's pavement into a mask
+  (`<ns>/grass_mask`, 100 = grass) that both costmaps load as a static layer before inflation,
+  so plans keep the whole robot on pavement. Every leg between adjacent training cells is at
+  least 1.28 m from grass. This is the ground-truth baseline for a camera-built mask.
 - `executor:=primitive`: the stop-and-go primitive controller from the diff-drive bench, with
   Nav2 off. It cannot get past an obstacle on a straight leg.
 
