@@ -13,7 +13,7 @@ from husky_transformer_policy.history_manager import HistoryManager
 
 
 class Policy(HistoryManager):
-    def __init__(self, model_dir):
+    def __init__(self, model_dir, device='cuda'):
         import numpy as np
         import torch
         sys.path.insert(0, str(model_dir))
@@ -21,9 +21,14 @@ class Policy(HistoryManager):
         from ad_transformer import ADTransformer, ModelConfig
         self.np, self.torch = np, torch
         self.Context, self.pack = OnlineContext, pack_contexts
-        torch.set_num_threads(2)
+        if device not in ('cuda', 'cpu'):
+            raise ValueError('device must be cuda or cpu')
+        self.device = device
+        # cpu: simulation/laptop testing only. Same checkpoint and BF16 autocast as on Jetson, but
+        # CPU kernels round differently, so logits can differ slightly from the GPU's.
+        torch.set_num_threads(2 if device == 'cuda' else max(1, min(8, (os.cpu_count() or 2) // 2)))
         torch.set_num_interop_threads(1)
-        if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
+        if device == 'cuda' and (not torch.cuda.is_available() or not torch.cuda.is_bf16_supported()):
             raise RuntimeError('CUDA BF16 required')
         path = model_dir/'model.pt'
         self.digest = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -32,7 +37,7 @@ class Policy(HistoryManager):
         with torch.serialization.safe_globals([np.core.multiarray.scalar, np.dtype,
                 type(np.dtype('float64')), type(np.dtype('float32'))]):
             saved = torch.load(path, map_location='cpu', weights_only=True)
-        self.model = ADTransformer(ModelConfig(**saved['config'])).cuda().eval()
+        self.model = ADTransformer(ModelConfig(**saved['config'])).to(device).eval()
         self.model.load_state_dict(saved['model'], strict=True)
         self.model.requires_grad_(False)
         super().__init__(OnlineContext, np)
@@ -43,6 +48,8 @@ class Policy(HistoryManager):
         self.reset()
 
     def status(self):
+        if self.device == 'cpu':
+            return dict(**super().status(), model_hash=self.digest, precision='bf16', context=2400, device='cpu')
         return dict(**super().status(), model_hash=self.digest, precision='bf16', context=2400,
                     peak_cuda_allocated_bytes=self.torch.cuda.max_memory_allocated(),
                     peak_cuda_reserved_bytes=self.torch.cuda.max_memory_reserved())
@@ -59,8 +66,8 @@ class Policy(HistoryManager):
         if op != 'infer': raise ValueError('Unknown operation')
         start = time.perf_counter()
         snapshot, obs = self.prepare(q)
-        batch, last = self.pack([snapshot], 'cuda')
-        with self.torch.inference_mode(), self.torch.autocast('cuda', dtype=self.torch.bfloat16):
+        batch, last = self.pack([snapshot], self.device)
+        with self.torch.inference_mode(), self.torch.autocast(self.device, dtype=self.torch.bfloat16):
             scores = self.model(batch)[0,last[0]].float().cpu()
         if not self.torch.isfinite(scores).all(): raise ValueError('Nonfinite logits')
         action = int(scores.argmax())
@@ -77,8 +84,10 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--model-dir',type=Path,required=True)
     p.add_argument('--socket',type=Path,required=True)
+    p.add_argument('--device',choices=['cuda','cpu'],default='cuda',
+                   help='cpu: simulation testing without an NVIDIA GPU (logits may differ slightly)')
     a=p.parse_args()
-    policy=Policy(a.model_dir)
+    policy=Policy(a.model_dir,a.device)
     os.umask(0o077)
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(str(a.socket))  # Refuse to overwrite an existing socket.
