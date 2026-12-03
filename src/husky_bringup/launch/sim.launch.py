@@ -41,7 +41,12 @@ def generate_launch_description():
         name = world.perform(context)
         ours = os.path.join(get_package_share_directory('husky_bringup'), 'worlds', name)
         world_arg = ours if os.path.isfile(ours + '.sdf') else name
+        record = os.path.expanduser(LaunchConfiguration('record_path').perform(context))
+        if record and os.path.exists(record):
+            raise RuntimeError(f'record_path {record} already exists')
         if LaunchConfiguration('headless').perform(context) != 'true':
+            if record:
+                raise RuntimeError('record_path needs headless:=true')
             return [IncludeLaunchDescription(
                 clearpath('clearpath_gz', 'gz_sim.launch.py'),
                 launch_arguments={'world': world_arg, 'setup_path': setup_path}.items())]
@@ -53,7 +58,8 @@ def generate_launch_description():
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(PathJoinSubstitution(
                     [FindPackageShare('ros_gz_sim'), 'launch', 'gz_sim.launch.py'])),
-                launch_arguments={'gz_args': world_arg + '.sdf -r -s -v 2'}.items()),
+                launch_arguments={'gz_args': world_arg + '.sdf -r -s -v 2' + (
+                        f' --record-path {record} --record-period 0.05' if record else '')}.items()),
             Node(package='ros_gz_bridge', executable='parameter_bridge', name='clock_bridge', output='screen',
                  arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']),
         ]
@@ -99,6 +105,8 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz_frame', default_value='odom',
                               description="RViz fixed frame; 'map' when something publishes map -> odom"),
         DeclareLaunchArgument('headless', default_value='false', description='true = Gazebo server only, no GUI'),
+        DeclareLaunchArgument('record_path', default_value='',
+                              description='New folder for a Gazebo state log (headless only); replay with gz sim --playback'),
         DeclareLaunchArgument('nav2_delay', default_value='20.0', description='Seconds to wait before starting Nav2'),
         DeclareLaunchArgument('use_nav2', default_value='true',
                               description='false for the Transformer executor, so Nav2 does not also drive cmd_vel'),

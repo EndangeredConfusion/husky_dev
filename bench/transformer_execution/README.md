@@ -214,10 +214,12 @@ reported per primitive and then as `completed`, and history is committed every m
   `husky_transformer_bridge/config/nav2_field86.yaml` (Clearpath's a200 file with the changes
   listed at its top: Regulated Pure Pursuit instead of MPPI, Theta* instead of NavFn, absolute
   lidar topics, and lidar obstacles marked to 6 m in the global costmap).
-  Grass is off limits: `grass_mask` draws the world file's pavement into a mask
-  (`<ns>/grass_mask`, 100 = grass) that both costmaps load as a static layer before inflation,
-  so plans keep the whole robot on pavement. Every leg between adjacent training cells is at
-  least 1.28 m from grass. This is the ground-truth baseline for a camera-built mask.
+  Grass is off limits: both costmaps load `<ns>/grass_mask` (100 = grass, -1 = not seen) as a
+  static layer before inflation, so plans keep the whole robot on pavement. `grass_source` picks
+  who makes it: `camera` (default), `grass_camera` marks ground as grass or not as the simulated
+  ZED sees it (to 8 m, remembered afterwards; a green test tuned for Gazebo's colours, not real
+  grass); `world`, `grass_mask` draws it all at startup from the world file, for comparison.
+  `world` counts the 8 grass-coloured beds in the world's pavement model as pavement.
 - `executor:=primitive`: the stop-and-go primitive controller from the diff-drive bench, with
   Nav2 off. It cannot get past an obstacle on a straight leg.
 

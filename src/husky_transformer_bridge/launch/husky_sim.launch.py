@@ -24,6 +24,10 @@ executor:
 The rpi_86_field world frame is the field86 cell-table frame (origin cell (1,1), x east,
 y north), so the spawn pose is also where Husky odometry starts in that frame.
 
+grass_source (nav2 only):
+  camera (default) grass_camera marks grass as the simulated ZED sees it; the rest is unknown.
+  world  grass_mask draws all of it at startup from the world file (ground truth, for comparison).
+
 pose_source:
   gps  (default) Gazebo true pose -> sim_gps (NavSatFix + heading) -> gps_pose (EkfState)
        -> executor: the real robot's GPS-to-cell-table conversion, without odometry drift.
@@ -58,7 +62,7 @@ def setup(context):
     sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(PathJoinSubstitution(
             [FindPackageShare('husky_bringup'), 'launch', 'sim.launch.py'])),
-        launch_arguments={'use_nav2': 'false', 'world': arg('world'), 'headless': arg('headless'), 'use_rviz': arg('use_rviz'), 'namespace': ns,
+        launch_arguments={'use_nav2': 'false', 'world': arg('world'), 'headless': arg('headless'), 'record_path': arg('record_path'), 'use_rviz': arg('use_rviz'), 'namespace': ns,
                           # nav2: gps_map_odom publishes map (cell-table frame); odom drifts by metres.
                           'rviz_frame': 'map' if arg('executor') == 'nav2' else 'odom',
                           'x': str(x), 'y': str(y), 'yaw': str(yaw)}.items())
@@ -101,6 +105,15 @@ def setup(context):
     ]
     if executor == 'nav2':
         share = FindPackageShare('husky_transformer_bridge')
+        grass_source = arg('grass_source')
+        if grass_source == 'camera':
+            grass = [Node(package='husky_transformer_bridge', executable='grass_camera', name='transformer_grass_camera',
+                          parameters=[{'namespace': ns}], output='screen',
+                          remappings=[('/tf', f'/{ns}/tf'), ('/tf_static', f'/{ns}/tf_static')])]
+        elif grass_source == 'world':
+            grass = [node('transformer_grass_mask', 'grass_mask', namespace=ns, world=arg('world'))]
+        else:
+            raise ValueError("grass_source must be 'camera' or 'world'")
         nav2 = GroupAction([PushRosNamespace(ns), IncludeLaunchDescription(
             PythonLaunchDescriptionSource(PathJoinSubstitution(
                 [FindPackageShare('nav2_bringup'), 'launch', 'navigation_launch.py'])),
@@ -112,7 +125,7 @@ def setup(context):
             Node(package='husky_transformer_bridge', executable='gps_map_odom', name='transformer_gps_map_odom',
                  parameters=[{'namespace': ns, 'gps_pose_topic': gps + 'local_pose'}],
                  output='screen'),
-            node('transformer_grass_mask', 'grass_mask', namespace=ns, world=arg('world')),
+            *grass,
             TimerAction(period=float(arg('nav2_delay')), actions=[nav2]),
             node('transformer_sim_executor', 'nav2_executor', namespace=ns, **executor_params),
         ]
@@ -161,6 +174,8 @@ def generate_launch_description():
         DeclareLaunchArgument('namespace', default_value='a200_0000', description='Must match robot.yaml'),
         DeclareLaunchArgument('world', default_value='rpi_86_field', description='Must be in the cell-table frame'),
         DeclareLaunchArgument('executor', default_value='nav2', description="'nav2' or 'primitive' (see docstring)"),
+        DeclareLaunchArgument('grass_source', default_value='camera',
+                              description="'camera' (grass seen by the ZED so far) or 'world' (whole map from the world file)"),
         DeclareLaunchArgument('nav2_delay', default_value='15.0', description='Seconds before starting Nav2'),
         DeclareLaunchArgument('ground_truth', default_value='true', description='Bridge Gazebo true pose for checks'),
         DeclareLaunchArgument('pose_source', default_value='gps', description="'gps' or 'odom' (see docstring)"),
@@ -169,6 +184,8 @@ def generate_launch_description():
                               description='Forward step counts as reached within this distance of the cell centre'),
         DeclareLaunchArgument('use_rviz', default_value='false', description='true = also open RViz'),
         DeclareLaunchArgument('headless', default_value='false', description='true = no Gazebo GUI (faster)'),
+        DeclareLaunchArgument('record_path', default_value='',
+                              description='New folder for a Gazebo state log (needs headless:=true)'),
         DeclareLaunchArgument('policy', default_value='none', description="'cpu', 'cuda' or 'none' (see docstring)"),
         DeclareLaunchArgument('policy_python', default_value='', description='Worker Python (default: the venv for policy)'),
         DeclareLaunchArgument('model_dir', default_value='', description='Default: <workspace>/models/transformer'),

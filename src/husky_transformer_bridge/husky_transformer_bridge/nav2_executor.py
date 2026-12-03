@@ -283,9 +283,15 @@ class Nav2Executor(SimExecutor):
 
     def on_goal_result(self, future, serial):
         status = future.result().status
-        if serial != self.goal_serial or status in (GoalStatus.STATUS_SUCCEEDED, GoalStatus.STATUS_CANCELED):
+        if serial != self.goal_serial or status == GoalStatus.STATUS_CANCELED:
             return
-        # Aborted while it was still the current goal: Nav2 could not get there.
+        if status == GoalStatus.STATUS_SUCCEEDED:
+            # A goal sent just as the previous one is reached can come back succeeded at once, with
+            # the robot still at the old one. Believe it only near the last stop; otherwise resend.
+            x, y = self.goal_cell[-1][1]
+            if math.hypot(x-self.pose[0], y-self.pose[1]) < self.reach_radius:
+                return
+        # Aborted, or ended short, while it was still the current goal: Nav2 did not get there.
         p = self.primitive
         if self.command is not None and p is not None and self.retries < self.max_retries:
             self.retries += 1

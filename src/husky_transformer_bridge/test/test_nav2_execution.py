@@ -214,3 +214,75 @@ def test_unanswered_nav2_state_request_is_retried():
     e.nav2_state_sent = t.monotonic() - 5           # no reply for 5 s
     e.poll_nav2()
     assert len(sent) == 2 and len(removed) == 1
+
+
+def goal_result(pose, status, retries=0):
+    e = executor(pose)
+    failures = []
+    e.goal_serial, e.goal_cell, e.goal_handle = 7, (((12, 1), (8.0, 0.0)),), object()
+    e.command, e.primitive, e.retries, e.max_retries = {}, {}, retries, 2
+    e.fail = failures.append
+    e.get_logger = lambda: NS(warn=lambda m: None)
+    Nav2Executor.on_goal_result(e, NS(result=lambda: NS(status=status)), 7)
+    return e, failures
+
+
+def test_goal_succeeded_short_of_last_stop_is_resent():
+    from action_msgs.msg import GoalStatus
+    e, failures = goal_result((0.0, 0.0, 0.0), GoalStatus.STATUS_SUCCEEDED)
+    assert e.goal_cell is None and e.retries == 1 and not failures
+    _, failures = goal_result((0.0, 0.0, 0.0), GoalStatus.STATUS_SUCCEEDED, retries=2)
+    assert len(failures) == 1
+
+
+def test_goal_succeeded_at_last_stop_is_kept():
+    from action_msgs.msg import GoalStatus
+    e, failures = goal_result((7.8, 0.1, 0.0), GoalStatus.STATUS_SUCCEEDED)
+    assert e.goal_cell is not None and e.retries == 0 and not failures
+
+
+def camera_scene():
+    """Camera at (0, 0, .6) looking along +x over flat ground: grass left (y > 0), pavement right,
+    and a wall 4 m ahead covering the right half of the image."""
+    import numpy as np
+    k = [224.0, 0, 320.0, 0, 224.0, 180.0, 0, 0, 1]
+    rot = np.array([[0.0, 0, 1], [-1, 0, 0], [0, -1, 0]])  # optical -> map
+    U, V = np.meshgrid(np.arange(640)+.5, np.arange(360)+.5)
+    down, right = (V-180)/224, (U-320)/224
+    depth = np.where(down > 0, .6/np.maximum(down, 1e-9), np.inf)
+    rgb = np.where((right < 0)[..., None], [77, 140, 51], [135, 130, 140]).astype(np.uint8)
+    wall = (right >= 0) & (depth > 4)
+    return rgb, np.where(wall, 4.0, depth).astype(np.float32), k, rot, np.array([0.0, 0, .6])
+
+
+def test_grass_camera_marks_only_what_it_sees():
+    from husky_transformer_bridge.grass_camera import GrassEvidence
+    m = GrassEvidence(-10.0, -10.0, 200, 200, .1)
+    assert (m.grid() == -1).all()  # nothing known at startup
+    for _ in range(6):
+        assert m.update(*camera_scene(), ground_z=0.0) > 0
+    g = m.grid()
+
+    def at(x, y):
+        return g[int((y+10)/.1), int((x+10)/.1)]
+    assert at(3.05, 1.05) == 100 and at(3.05, -1.05) == 0
+    assert at(6.05, 1.05) == 100
+    assert at(6.05, -1.05) == -1   # hidden by the wall
+    assert at(-3.05, 1.05) == -1   # behind the camera
+    assert at(9.05, 1.05) == -1    # beyond max_range
+    assert at(.35, .05) == -1      # below the image
+
+
+def test_grass_camera_later_views_correct_earlier_ones():
+    import numpy as np
+    from husky_transformer_bridge.grass_camera import GrassEvidence, is_grass
+    m = GrassEvidence(-10.0, -10.0, 200, 200, .1)
+    rgb, depth, k, rot, pos = camera_scene()
+    m.update(rgb, depth, k, rot, pos, 0.0)
+    assert m.grid()[110, 130] == 100
+    for _ in range(10):
+        m.update(np.full_like(rgb, 130), depth, k, rot, pos, 0.0)
+    assert m.grid()[110, 130] == 0
+    tones = np.array([[77, 140, 51], [40, 75, 28], [212, 196, 176], [135, 130, 140],
+                      [38, 180, 255], [250, 204, 26]], np.uint8)  # last two: point markers
+    assert is_grass(tones, .08).tolist() == [True, True, False, False, False, False]

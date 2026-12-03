@@ -18,8 +18,9 @@
 #   controller FollowPath: Regulated Pure Pursuit instead of MPPI, with a 1.5-3 m look-ahead
 #     (see the comments there).
 #   planner Theta* instead of NavFn, for straight paths (see the comment there).
-#   static_layer (both costmaps, before inflation): grass from grass_mask (<ns>/grass_mask) is an
-#     obstacle, so paths keep the whole robot on pavement.
+#   static_layer (both costmaps, before inflation): grass from <ns>/grass_mask is an obstacle, so
+#     paths keep the whole robot on pavement. By default grass_camera builds it from the ZED as the
+#     robot drives; ground not seen yet is unknown (the planner may cross it, at a high cost).
 bt_navigator:
   ros__parameters:
     enable_stamped_cmd_vel: true

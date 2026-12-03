@@ -15,5 +15,6 @@ setup(name=name, version='0.1.0', packages=find_packages(exclude=['test']),
           'sim_coordinator = husky_transformer_bridge.sim_coordinator:main',
           'husky_sim_adapter = husky_transformer_bridge.husky_sim_adapter:main',
           'nav2_executor = husky_transformer_bridge.nav2_executor:main',
+          'grass_camera = husky_transformer_bridge.grass_camera:main',
           'grass_mask = husky_transformer_bridge.grass_mask:main',
             'gps_map_odom = husky_transformer_bridge.gps_map_odom:main']})

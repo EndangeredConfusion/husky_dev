@@ -42,12 +42,12 @@ sensors:
         phidgets_spatial:
           data_interval_ms: 20
   camera:
-    # ZED 2i on the cross bar, facing forward. Height is a placeholder: measure it.
+    # ZED 2i on the cross bar, facing forward. Position from the CAD export (zed_camera_link).
     - model: stereolabs_zed
       urdf_enabled: true
       launch_enabled: false   # sim: skips the ZED driver (needs ZED SDK + CUDA). Set true on the real robot.
-      parent: default_mount
-      xyz: [0.05, 0.0, 0.20]
+      parent: base_link
+      xyz: [0.058363, 0.0, 0.382451]
       rpy: [0.0, 0.0, 0.0]
       ros_parameters:
         stereolabs_zed:
