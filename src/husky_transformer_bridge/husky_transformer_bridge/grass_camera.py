@@ -91,13 +91,12 @@ class GrassEvidence:
 
 
 def image_array(msg):
-    """rgb8/bgr8/rgba8/bgra8 -> [h,w,3] RGB; 32FC1 -> [h,w] float."""
+    """The bridge's rgb8 -> [h,w,3], 32FC1 -> [h,w] float."""
     if msg.encoding == '32FC1':
         return np.frombuffer(msg.data, np.float32).reshape(msg.height, msg.step//4)[:, :msg.width]
-    channels = {'rgb8': 3, 'bgr8': 3, 'rgba8': 4, 'bgra8': 4}[msg.encoding]
-    a = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
-    a = a[:, :msg.width*channels].reshape(msg.height, msg.width, channels)[..., :3]
-    return a[..., ::-1] if msg.encoding.startswith('bgr') else a
+    if msg.encoding != 'rgb8':
+        raise ValueError('Unexpected image encoding: ' + msg.encoding)
+    return np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)[:, :msg.width*3].reshape(msg.height, msg.width, 3)
 
 
 class GrassCamera(Node):

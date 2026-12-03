@@ -175,12 +175,11 @@ Terminal 2, fixed decisions instead of the policy (same sourcing and exports as 
 ```bash
 cd ~/husky_dev
 python3 bench/transformer_execution/husky_scripted_run.py \
-  --goals 0 0 0 0 1 1 1 1 --odom-origin 0 0 0 --output /tmp/husky_run.jsonl
+  --goals 0 0 0 0 1 1 1 1 --output /tmp/husky_run.jsonl
 ```
 
 It can start straight away; it waits until Nav2 is active. Goals are indices into
 `GOALS` in `macro_execution.py`: 0 = (1,1), 1 = (15,1), 2 = (1,9), 3 = (15,9).
-`--odom-origin 0 0 0` is right for the default GPS pose source.
 
 Before relaunching, check that no Gazebo is left over from an earlier run
 (`pgrep -af 'gz sim'` prints nothing). A leftover server in the same partition publishes a
@@ -188,10 +187,8 @@ second world of the same name, and the GUI and bridges mix the two.
 
 ### Pose
 
-`pose_source:=gps` (default): Gazebo true pose -> `sim_gps` -> `gps_pose` (the real robot's
-GPS-to-cell-table conversion) -> executor, on `/transformer_sim/gps/*`. `gps_noise_std_m` adds
-fix noise. `pose_source:=odom` uses `platform/odom/filtered` placed at the spawn pose; on the
-Husky that drifted by tens of metres within eight macros (wheel slip), so it is for comparison only.
+Gazebo true pose -> `sim_gps` -> `gps_pose` (the real robot's GPS-to-cell-table conversion) ->
+executor, on `/transformer_sim/gps/*`. `gps_noise_std_m` adds fix noise.
 
 ### Executors and the five-step contract
 
@@ -202,8 +199,8 @@ reported per primitive and then as `completed`, and history is committed every m
 - `executor:=nav2` (default). Nav2 drives continuously; primitives are bookkeeping. Turns and
   blocked forwards are logical. A forward completes when the robot is within `reach_radius_m`
   (1.2 m) of the cell centre, or within 2 m and already heading on to the next cell. Nav2
-  (`NavigateThroughPoses`) is sent the cell being entered and the next cell on the macro's A*
-  path, so the robot does not stop at cells. If the lidar costmap shows an obstacle within
+  (`NavigateThroughPoses`) is sent the corner cells of the macro's A* path up to 20 m ahead, so
+  the robot does not stop at cells. If the lidar costmap shows an obstacle within
   0.7 m of the entered cell's centre, the centre is replaced by the nearest clear point beside
   it (outside the inflation, leaning towards the next cell), so the robot neither noses into
   the obstacle nor cuts across the field past the cell. An `initialize` that arrives before

@@ -130,7 +130,7 @@ def test_grass_mask_frees_pavement_shapes_only():
            '</link></model><model name="grass"></model>')
     shapes = pavement_shapes(sdf)
     assert [s[0] for s in shapes] == ['box', 'disc']
-    g = grass_grid(shapes, -4, -3, 80, 60, .1, 0.0)  # x -4..4, y -3..3
+    g = grass_grid(shapes, -4, -3, 80, 60, .1)  # x -4..4, y -3..3
     at = lambda x, y: g[int((y + 3) / .1), int((x + 4) / .1)]
     assert at(2, 1.8) == 0 and at(2.6, 0) == 100   # box turned north: 1 m wide, 4 m long
     assert at(-2, .9) == 0 and at(-2, 1.1) == 100  # disc radius 1

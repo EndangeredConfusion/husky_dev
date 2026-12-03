@@ -27,13 +27,11 @@ class SimExecutor(Node):
             raise RuntimeError('Simulation requires isolated ROS domain and Gazebo partition')
         super().__init__('transformer_sim_executor')
         # pose_frame 'fixture': odometry starts anywhere and is shifted onto start_cell (diff-drive example).
-        # pose_frame 'map': odometry starts at odom_origin, the spawn pose [x, y, yaw] in the rpi_86_field
-        # world frame, which is the field86 cell-table frame (Husky). Initialization then checks the
+        # pose_frame 'map': poses are already in the field86 cell-table frame. Initialization checks the
         # robot really is at start_cell, so a wrong spawn or table is refused rather than absorbed.
         self.declare_parameter('pose_frame', 'fixture')
         self.declare_parameter('start_cell', [4, 3])
         self.declare_parameter('start_direction', 0)
-        self.declare_parameter('odom_origin', [0.0, 0.0, 0.0])
         # A forward primitive is complete within this distance of the target cell centre; the next
         # primitive still aims at the exact next centre, so the shortfall does not accumulate.
         # 0.12 m for the diff-drive bench; 1.2 m on the Husky, whose centre cannot get closer than
@@ -45,9 +43,6 @@ class SimExecutor(Node):
         self.pose_frame = self.get_parameter('pose_frame').value
         if self.pose_frame not in ('fixture', 'map'):
             raise ValueError("pose_frame must be 'fixture' or 'map'")
-        self.odom_origin = tuple(float(v) for v in self.get_parameter('odom_origin').value)
-        if len(self.odom_origin) != 3 or not all(math.isfinite(v) for v in self.odom_origin):
-            raise ValueError('odom_origin must be three finite numbers [x, y, yaw]')
         self.table = CellTable.load(default_table_path())
         self.pose = self.offset = None
         self.pose_time = 0.0
@@ -99,9 +94,7 @@ class SimExecutor(Node):
             self.fail('invalid simulation pose')
             return
         if self.pose_frame == 'map':
-            ox, oy, oyaw = self.odom_origin
-            c, s = math.cos(oyaw), math.sin(oyaw)
-            self.pose = (ox + c*p.x - s*p.y, oy + s*p.x + c*p.y, wrap(yaw + oyaw))
+            self.pose = (p.x, p.y, yaw)
         else:
             if self.offset is None:
                 cx, cy = self.table.center(self.cell)

@@ -12,7 +12,7 @@ executor. Decisions come from one of:
 executor:
   nav2      (default) Nav2 drives cell to cell continuously, avoiding obstacles with the
             lidar costmaps; training primitives are counted, not driven (nav2_executor).
-            Nav2 runs in map = cell-table frame, anchored by gps_map_odom. Needs pose_source gps.
+            Nav2 runs in map = cell-table frame, anchored by gps_map_odom.
   primitive the stop-and-go primitive controller (sim_executor); Clearpath's Nav2 stays off.
 
     export ROS_DOMAIN_ID=74 ROS_LOCALHOST_ONLY=1 GZ_PARTITION=husky_transformer_stage67
@@ -28,12 +28,9 @@ grass_source (nav2 only):
   camera (default) grass_camera marks grass as the simulated ZED sees it; the rest is unknown.
   world  grass_mask draws all of it at startup from the world file (ground truth, for comparison).
 
-pose_source:
-  gps  (default) Gazebo true pose -> sim_gps (NavSatFix + heading) -> gps_pose (EkfState)
-       -> executor: the real robot's GPS-to-cell-table conversion, without odometry drift.
-       Topics are under /transformer_sim/gps/, so they never share names with the robot's.
-  odom <ns>/platform/odom/filtered placed at the spawn pose. Skid-steer odometry drifts,
-       so this measures how far the executor gets without GPS.
+Pose: Gazebo true pose -> sim_gps (NavSatFix + heading) -> gps_pose (EkfState) -> executor, the
+real robot's GPS-to-cell-table conversion. Topics are under /transformer_sim/gps/, so they never
+share names with the robot's.
 """
 import os
 import tempfile
@@ -72,31 +69,21 @@ def setup(context):
                     parameters=[params], output='screen')
 
     gps = '/transformer_sim/gps/'
-    source = arg('pose_source')
     executor = arg('executor')
     if executor not in ('nav2', 'primitive'):
         raise ValueError("executor must be 'nav2' or 'primitive'")
-    if executor == 'nav2' and source != 'gps':
-        raise ValueError('executor nav2 needs pose_source gps (Nav2 runs in the GPS-anchored map frame)')
-    if source == 'gps':
-        pose = [
-            Node(package='husky_localization', executable='sim_gps', name='transformer_sim_gps', output='screen',
-                 parameters=[{'pose_source': 'gazebo', 'gz_world': arg('world'), 'gz_model': ns + '/robot',
-                              'gps_fix_topic': gps + 'fix', 'heading_topic': gps + 'heading',
-                              'noise_std_m': float(arg('gps_noise_std_m'))}]),
-            Node(package='husky_localization', executable='gps_pose', name='transformer_gps_pose', output='screen',
-                 parameters=[{'gps_fix_topic': gps + 'fix', 'heading_topic': gps + 'heading',
-                              'pose_topic': gps + 'local_pose'}]),
-            node('transformer_husky_pose', 'husky_sim_adapter', mode='gps_pose', gps_pose_topic=gps + 'local_pose'),
-        ]
-        origin = [0.0, 0.0, 0.0]  # gps_pose already reports cell-table metres
-    elif source == 'odom':
-        pose = [node('transformer_husky_pose', 'husky_sim_adapter', mode='pose', namespace=ns)]
-        origin = [x, y, yaw]
-    else:
-        raise ValueError("pose_source must be 'gps' or 'odom'")
+    pose = [
+        Node(package='husky_localization', executable='sim_gps', name='transformer_sim_gps', output='screen',
+             parameters=[{'pose_source': 'gazebo', 'gz_world': arg('world'), 'gz_model': ns + '/robot',
+                          'gps_fix_topic': gps + 'fix', 'heading_topic': gps + 'heading',
+                          'noise_std_m': float(arg('gps_noise_std_m'))}]),
+        Node(package='husky_localization', executable='gps_pose', name='transformer_gps_pose', output='screen',
+             parameters=[{'gps_fix_topic': gps + 'fix', 'heading_topic': gps + 'heading',
+                          'pose_topic': gps + 'local_pose'}]),
+        node('transformer_husky_pose', 'husky_sim_adapter', mode='gps_pose', gps_pose_topic=gps + 'local_pose'),
+    ]
     executor_params = dict(pose_frame='map', start_cell=cell, start_direction=int(arg('start_direction')),
-                           odom_origin=origin, reach_radius_m=float(arg('reach_radius_m')))
+                           reach_radius_m=float(arg('reach_radius_m')))
     actions = [
         sim,
         # Separate processes: losing the pose channel keeps the stop command path.
@@ -178,8 +165,7 @@ def generate_launch_description():
                               description="'camera' (grass seen by the ZED so far) or 'world' (whole map from the world file)"),
         DeclareLaunchArgument('nav2_delay', default_value='15.0', description='Seconds before starting Nav2'),
         DeclareLaunchArgument('ground_truth', default_value='true', description='Bridge Gazebo true pose for checks'),
-        DeclareLaunchArgument('pose_source', default_value='gps', description="'gps' or 'odom' (see docstring)"),
-        DeclareLaunchArgument('gps_noise_std_m', default_value='0.0', description='Fake GPS noise, metres (gps only)'),
+        DeclareLaunchArgument('gps_noise_std_m', default_value='0.0', description='Fake GPS noise, metres'),
         DeclareLaunchArgument('reach_radius_m', default_value='1.2',
                               description='Forward step counts as reached within this distance of the cell centre'),
         DeclareLaunchArgument('use_rviz', default_value='false', description='true = also open RViz'),

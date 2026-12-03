@@ -5,8 +5,8 @@
 Every pavement visual (boxes and discs) in the world SDF is drawn as free, everything else in
 the area round the training grid is grass. Nav2's costmaps read this as a static layer before
 inflation, so the planner keeps the robot's centre away from grass edges like any obstacle.
-Every leg between adjacent training cells stays at least 1.28 m from grass, so the default
-pavement_margin_m (widens pavement) is 0. This is the ground-truth baseline for a camera-built mask.
+Every leg between adjacent training cells stays at least 1.28 m from grass.
+This is the ground-truth baseline for the camera-built mask (grass_camera).
 """
 import math
 import os
@@ -35,8 +35,8 @@ def pavement_shapes(sdf_text):
     return shapes
 
 
-def grass_grid(shapes, x0, y0, width, height, res, margin):
-    """int8 array [height, width], row 0 at y0: 100 where no pavement within margin, else 0."""
+def grass_grid(shapes, x0, y0, width, height, res):
+    """int8 array [height, width], row 0 at y0: 100 where no pavement, else 0."""
     xs = x0 + (np.arange(width) + .5) * res
     ys = y0 + (np.arange(height) + .5) * res
     X, Y = np.meshgrid(xs, ys)
@@ -44,10 +44,10 @@ def grass_grid(shapes, x0, y0, width, height, res, margin):
     for kind, x, y, yaw, a, b in shapes:
         dx, dy = X - x, Y - y
         if kind == 'disc':
-            paved |= dx*dx + dy*dy <= (a + margin)**2
+            paved |= dx*dx + dy*dy <= a*a
         else:
             c, s = math.cos(yaw), math.sin(yaw)
-            paved |= (np.abs(c*dx + s*dy) <= a + margin) & (np.abs(-s*dx + c*dy) <= b + margin)
+            paved |= (np.abs(c*dx + s*dy) <= a) & (np.abs(-s*dx + c*dy) <= b)
     return np.where(paved, 0, 100).astype(np.int8)
 
 
@@ -59,7 +59,7 @@ class GrassMask(Node):
         from husky_rl.cell_table import CellTable, default_table_path
         p = {k: self.declare_parameter(k, v).value for k, v in dict(
             namespace='a200_0000', world='rpi_86_field', resolution=0.1,
-            pavement_margin_m=0.0, border_m=15.0).items()}
+            border_m=15.0).items()}
         path = os.path.join(get_package_share_directory('husky_bringup'), 'worlds', p['world'] + '.sdf')
         shapes = pavement_shapes(open(path).read())
         table = CellTable.load(default_table_path())
@@ -67,7 +67,7 @@ class GrassMask(Node):
         res, border = p['resolution'], p['border_m']
         x0, y0 = centres.min(0) - border
         width, height = (np.ceil((centres.max(0) - centres.min(0) + 2*border) / res)).astype(int)
-        grid = grass_grid(shapes, x0, y0, width, height, res, p['pavement_margin_m'])
+        grid = grass_grid(shapes, x0, y0, width, height, res)
         msg = OccupancyGrid()
         msg.header.frame_id = 'map'
         msg.header.stamp = self.get_clock().now().to_msg()

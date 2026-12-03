@@ -19,7 +19,6 @@ from rclpy.node import Node
 from nav_msgs.msg import Odometry
 from std_msgs.msg import String
 from tf2_msgs.msg import TFMessage
-from geometry_msgs.msg import TwistStamped
 from husky_rl.cell_table import CellTable, default_table_path
 
 
@@ -27,12 +26,10 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--goals', type=int, nargs='+', required=True, help='Goal index (0-3) per decision')
     p.add_argument('--lambda-values', type=float, nargs=4, default=[7.0, 2.0, 2.0, 2.0])
-    p.add_argument('--odom-origin', type=float, nargs=3, required=True, help='Spawn x y yaw (world)')
     p.add_argument('--ground-truth', default='/a200_0000/ground_truth/pose', help='TF topic; "" to skip')
     p.add_argument('--output', required=True)
     p.add_argument('--fault', choices=['none', 'heartbeat', 'stop'], default='none',
                    help='heartbeat: stop renewing the lease; stop: send op stop. Injected mid-drive.')
-    p.add_argument('--trajectory', help='Also write Gazebo true pose and commanded velocity at 10 Hz here (JSONL)')
     p.add_argument('--fault-after-s', type=float, default=8.0, help='Seconds into the first decision')
     a = p.parse_args()
     if not 1 <= int(os.environ.get('ROS_DOMAIN_ID', '0')) <= 232:
@@ -42,13 +39,11 @@ def main():
     node = Node('transformer_husky_scripted_run')
     out = open(a.output, 'w')
     st = dict(state=None, feedback=[], odom=None, truth=None)
-    ox, oy, oyaw = a.odom_origin
 
     def on_odom(msg):
         q, pp = msg.pose.pose.orientation, msg.pose.pose.position
         yaw = math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
-        c, s = math.cos(oyaw), math.sin(oyaw)
-        st['odom'] = (ox + c*pp.x - s*pp.y, oy + s*pp.x + c*pp.y, yaw + oyaw)
+        st['odom'] = (pp.x, pp.y, yaw)
 
     def on_truth(msg):
         for t in msg.transforms:
@@ -85,16 +80,6 @@ def main():
     node.create_subscription(Odometry, '/transformer_sim/odom', on_odom, 10)
     if a.ground_truth:
         node.create_subscription(TFMessage, a.ground_truth, on_truth, 10)
-    if a.trajectory:
-        track = open(a.trajectory, 'w')
-        cmd = {'v': 0.0, 'w': 0.0}
-
-        def on_cmd(msg):
-            cmd['v'], cmd['w'] = msg.twist.linear.x, msg.twist.angular.z
-        node.create_subscription(TwistStamped, '/a200_0000/cmd_vel', on_cmd, 10)
-        node.create_timer(.1, lambda: st['truth'] and track.write(json.dumps(dict(
-            t=time.monotonic(), truth=st['truth'], v=cmd['v'], w=cmd['w'],
-            cell=st['state'] and st['state']['cell'])) + '\n'))
     command = node.create_publisher(String, '/transformer_sim/command', 10)
     heartbeat = node.create_publisher(String, '/transformer_sim/heartbeat', 10)
     lease = {'on': True}

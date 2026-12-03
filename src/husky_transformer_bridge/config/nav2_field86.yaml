@@ -3,7 +3,7 @@
 #   bt_navigator and global_costmap global_frame: map. map is the field86 cell-table frame,
 #     anchored to the robot by gps_map_odom (map -> odom from the GPS pose), so goals are
 #     cell centres in table metres and odometry drift is corrected continuously.
-#   global costmap 50 x 50 m (was 20): the executor sends two cells ahead (up to ~20 m) plus
+#   global costmap 50 x 50 m (was 20): the executor sends the path up to 20 m ahead, plus
 #     room for a detour.
 #   global costmap resolution 0.1 m (was 0.05) and bt_navigator default_server_timeout 200 ms
 #     (was 20): with the larger window, planning outran the 20 ms acknowledgement and the

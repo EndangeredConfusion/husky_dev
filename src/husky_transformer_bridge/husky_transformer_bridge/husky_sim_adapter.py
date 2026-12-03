@@ -1,7 +1,6 @@
 """Connect /transformer_sim/ to the simulated Clearpath Husky. Simulation only.
 
 mode 'command': /transformer_sim/cmd_vel (Twist) -> <ns>/cmd_vel (TwistStamped, through twist_mux)
-mode 'pose':    <ns>/platform/odom/filtered -> /transformer_sim/odom (odometry frame, drifts)
 mode 'gps_pose': gps_pose EkfState (cell-table frame) -> /transformer_sim/odom, frame 'field86'
 
 Run one process per mode, so losing the pose channel keeps the stop command path.
@@ -29,14 +28,11 @@ class HuskySimAdapter(Node):
         if mode == 'command':
             self.out = self.create_publisher(TwistStamped, ns + '/cmd_vel', 10)
             self.create_subscription(Twist, '/transformer_sim/cmd_vel', self.on_twist, 10)
-        elif mode == 'pose':
-            self.out = self.create_publisher(Odometry, '/transformer_sim/odom', 10)
-            self.create_subscription(Odometry, ns + '/platform/odom/filtered', self.out.publish, 10)
         elif mode == 'gps_pose':
             self.out = self.create_publisher(Odometry, '/transformer_sim/odom', 10)
             self.create_subscription(EkfState, self.get_parameter('gps_pose_topic').value, self.on_gps_pose, 10)
         else:
-            raise ValueError("mode must be 'command', 'pose' or 'gps_pose'")
+            raise ValueError("mode must be 'command' or 'gps_pose'")
 
     def on_gps_pose(self, msg):
         # The executor's stale-pose gate needs advancing source stamps: keep the fix time.
