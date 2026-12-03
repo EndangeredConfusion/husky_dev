@@ -95,7 +95,8 @@ into `husky_bringup`, keep this overlay in `~/clearpath_ws/src`:
   no `static_layer`, `inf_is_valid: true`)
 
 The '86 Field world no longer needs a modified Clearpath package: it lives in `husky_bringup/worlds/`,
-and `sim.launch.py` adds that folder to Gazebo's search path.
+and `sim.launch.py` passes it to Gazebo by full path (Clearpath's `gz_sim.launch.py` overwrites
+`GZ_SIM_RESOURCE_PATH`, so a search-path entry is lost).
 
 ```bash
 cd ~/clearpath_ws && colcon build --symlink-install

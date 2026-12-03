@@ -18,6 +18,9 @@ class SimCoordinator(Node):
         self.declare_parameter('socket_path', '/tmp/husky_policy_execution.sock')
         self.declare_parameter('max_decisions', 6)
         self.declare_parameter('lambda_values', [7.0, 2.0, 2.0, 2.0])
+        # Worker RPC timeout. 1 s suits the Jetson GPU; a CPU worker needs ~1.5 s near a full context.
+        self.declare_parameter('rpc_timeout_s', 1.0)
+        self.rpc_timeout = float(self.get_parameter('rpc_timeout_s').value)
         self.socket = self.get_parameter('socket_path').value
         self.lam = list(self.get_parameter('lambda_values').value)
         self.limit = int(self.get_parameter('max_decisions').value)
@@ -41,7 +44,7 @@ class SimCoordinator(Node):
         self.create_timer(.1, self.tick)
 
     def rpc(self, op, **payload):
-        return request(self.socket, op, timeout=1.0, **payload)
+        return request(self.socket, op, timeout=self.rpc_timeout, **payload)
 
     def emit(self, event, **extra):
         record = dict(event=event, committed=self.committed, **extra)

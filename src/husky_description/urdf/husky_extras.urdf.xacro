@@ -1,9 +1,11 @@
 <?xml version="1.0"?>
 <!--
   Extras for the Clearpath Husky A200 (robot.yaml -> platform.extras.urdf).
-  Positions are estimated from a top-view picture (about +/-5 cm): measure and correct them.
-  Frame: x forward, y left, z up, relative to default_mount (top plate centre).
-  - RPLidar S2E on the top plate, 11 cm ahead of centre. Scan topic = sensors/lidar2d_0/scan (Nav2 default).
+  Frames: x forward, y left, z up.
+  Lidar and ZED: relative to base_link, from the CAD export (sentry_description sensors.urdf.xacro).
+  GPS antennas: relative to default_mount, estimated from a top-view picture (about +/-5 cm); not in
+  the CAD export, so measure and correct them.
+  - RPLidar S2E near the front of the top plate, turned 180 deg. Scan topic = sensors/lidar2d_0/scan (Nav2 default).
   - ZED 2i camera (sim): Gazebo topic sensors/zed_sim/*, bridged to ROS sensors/camera_0/*
     (own Gazebo topic so it never mixes with Clearpath's camera_0)
   - u-blox ZED-X20D dual-antenna GNSS: front + rear antennas on the centreline, about 0.65 m apart.
@@ -15,8 +17,9 @@
   <xacro:include filename="$(find husky_description)/urdf/gps.urdf.xacro"/>
   <xacro:include filename="$(find husky_description)/urdf/zed2i_sim.urdf.xacro"/>
 
-  <xacro:rplidar_s2e name="rplidar" parent="default_mount" topic="/${ns}/sensors/lidar2d_0/scan">
-    <origin xyz="0.11 0.0 0.0" rpy="0 0 0"/>
+  <!-- CAD laser_frame = scan plane (rplidar_laser); rplidar_link is laser_z (0.028) below it. -->
+  <xacro:rplidar_s2e name="rplidar" parent="base_link" topic="/${ns}/sensors/lidar2d_0/scan">
+    <origin xyz="0.3984752 0 ${0.2638552 - 0.028}" rpy="0 0 ${pi}"/>
   </xacro:rplidar_s2e>
 
   <!-- ZED-X20D antennas. stddev 0.02 m assumes RTK fix; use about 1.5 m to simulate no corrections. -->
@@ -27,8 +30,9 @@
     <origin xyz="-0.29 0.03 0.05" rpy="0 0 0"/>
   </xacro:gps_antenna>
 
+  <!-- 5 Hz, not 15: grass_camera keeps the camera rendering, which is slow without a GPU. -->
   <!-- ZED 2i simulation (sim only). Keep this origin the same as the camera xyz in robot.yaml. -->
-  <xacro:zed2i_sim name="zed_sim" parent="default_mount" topic="/${ns}/sensors/zed_sim">
-    <origin xyz="0.05 0.0 0.20" rpy="0 0 0"/>
+  <xacro:zed2i_sim name="zed_sim" parent="base_link" topic="/${ns}/sensors/zed_sim" rate="5">
+    <origin xyz="0.058363 0 0.382451" rpy="0 0 0"/>
   </xacro:zed2i_sim>
 </robot>
