@@ -34,6 +34,7 @@ share names with the robot's.
 """
 import os
 import tempfile
+import time
 
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, GroupAction, IncludeLaunchDescription,
@@ -148,7 +149,7 @@ def setup(context):
     if socket_path:
         actions.append(TimerAction(period=float(arg('coordinator_delay')), actions=[
             node('transformer_sim_coordinator', 'sim_coordinator', socket_path=socket_path,
-                 max_decisions=int(arg('max_decisions')),
+                 max_decisions=int(arg('max_decisions')), csv_path=arg('csv_path'),
                  rpc_timeout_s=5.0 if policy == 'cpu' else 1.0)]))
     return actions
 
@@ -177,6 +178,11 @@ def generate_launch_description():
         DeclareLaunchArgument('model_dir', default_value='', description='Default: <workspace>/models/transformer'),
         DeclareLaunchArgument('max_decisions', default_value='20', description='Coordinator stops after this many'),
         DeclareLaunchArgument('socket_path', default_value='', description='Separately started worker socket; empty = none'),
+        DeclareLaunchArgument('csv_path', default_value=os.path.normpath(os.path.join(
+            # <ws>/install/husky_transformer_bridge/share/husky_transformer_bridge -> <ws>/runs
+            get_package_share_directory('husky_transformer_bridge'), *['..']*4, 'runs',
+            time.strftime('decisions_%Y%m%d_%H%M%S.csv'))),
+            description='One row per policy decision; empty = no file'),
         DeclareLaunchArgument('coordinator_delay', default_value='30.0', description='Seconds before the coordinator'),
         OpaqueFunction(function=setup),
     ])

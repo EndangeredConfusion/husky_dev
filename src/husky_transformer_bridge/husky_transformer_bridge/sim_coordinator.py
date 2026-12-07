@@ -1,4 +1,5 @@
 """Simulation-only policy/execution/history coordinator; explicit fault recovery."""
+import csv
 import json
 import os
 import time
@@ -21,6 +22,20 @@ class SimCoordinator(Node):
         # Worker RPC timeout. 1 s suits the Jetson GPU; a CPU worker needs ~1.5 s near a full context.
         self.declare_parameter('rpc_timeout_s', 1.0)
         self.rpc_timeout = float(self.get_parameter('rpc_timeout_s').value)
+        # One CSV row per completed decision; empty = no file.
+        self.declare_parameter('csv_path', '')
+        self.csv = None
+        self.decisions = {}  # decision_id -> decision, until its result is written
+        path = os.path.expanduser(self.get_parameter('csv_path').value)
+        if path:
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+            self.csv_file = open(path, 'w', newline='')
+            self.csv = csv.writer(self.csv_file)
+            self.csv.writerow(['step', 'time_s', 'start_x', 'start_y', 'goal', 'goal_x', 'goal_y',
+                               'end_x', 'end_y', 'reward', 'blocked_moves', 'lambda'])
+            self.csv_file.flush()
+            self.start_time = time.monotonic()
+            self.get_logger().info(f'logging decisions to {path}')
         self.socket = self.get_parameter('socket_path').value
         self.lam = list(self.get_parameter('lambda_values').value)
         self.limit = int(self.get_parameter('max_decisions').value)
@@ -50,6 +65,15 @@ class SimCoordinator(Node):
         record = dict(event=event, committed=self.committed, **extra)
         self.audit.publish(String(data=json.dumps(record)))
         self.get_logger().info(json.dumps(record))
+
+    def write_row(self, f):
+        d = self.decisions.pop(f['decision_id'], None)
+        if self.csv is None or d is None:
+            return
+        self.csv.writerow([self.committed, round(time.monotonic()-self.start_time, 1), *d['start'],
+                           d['action'], *d['goal'], *f['end_cell'], round(f['reward'], 4),
+                           sum(t['blocked'] for t in f['trace']), ' '.join(map(str, self.lam))])
+        self.csv_file.flush()
 
     def command(self, op, **extra):
         self.commands.publish(String(data=json.dumps(dict(op=op, **extra))))
@@ -94,6 +118,7 @@ class SimCoordinator(Node):
                 if not duplicate:
                     self.committed += 1
                     self.emit('history_committed', feedback=f, worker=result)
+                    self.write_row(f)
                 if f['terminated'] or f['truncated']:
                     self.fail('episode ended; explicit new simulation episode required')
             elif status == 'failed':
@@ -171,6 +196,7 @@ class SimCoordinator(Node):
             d = self.session.infer(self.state['cell'], self.sequence)
             self.command('execute', **d)
             self.command_time = time.monotonic()
+            self.decisions[d['decision_id']] = d
             self.emit('decision', decision=d)
         except Exception as exc:
             self.fail(str(exc))
