@@ -165,35 +165,60 @@ ros2 launch husky_transformer_bridge husky_sim.launch.py use_rviz:=true
   pip --python ~/transformer_deployment/venv-cpu/bin/python install numpy==1.26.4
   ```
 
-  One-time GPU setup for `policy:=cuda` on a PC (not yet tested). It needs an NVIDIA GPU with BF16
-  (RTX 30 series or newer). First do the workspace setup in the main README ("First-time setup":
-  `rosdep install` installs the Clearpath packages, `setup_clearpath.sh` links `robot.yaml`); the
-  `~/clearpath_ws` overlay isn't needed here. Pick the `cuXXX` index that matches the CUDA version
-  `nvidia-smi` shows:
-
-  ```bash
-  python3 -m venv --without-pip ~/transformer_deployment/venv
-  pip --python ~/transformer_deployment/venv/bin/python install \
-    --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0
-  pip --python ~/transformer_deployment/venv/bin/python install numpy==1.26.4
-  # should print: True True
-  ~/transformer_deployment/venv/bin/python -c "import torch;print(torch.cuda.is_available(), torch.cuda.is_bf16_supported())"
-  ```
-
-  Then run it, with the same sourcing and exports as terminal 1:
-
-  ```bash
-  ros2 launch husky_transformer_bridge husky_sim.launch.py policy:=cuda max_decisions:=20 use_rviz:=true
-  ```
-
-  Add `headless:=true` to run without the Gazebo window, or `policy_python:=/path/to/python` if
-  the venv is somewhere else. Startup takes 1–2 minutes; if Nav2 hangs while starting, stop
-  everything and launch again. After stopping, check `pgrep -af "gz sim"` for leftover servers.
-
   The CPU worker uses the same checkpoint and BF16 autocast as the Jetson, but CPU kernels round
   differently, so logits can differ slightly and a close call can flip; use it to exercise the
   loop, and the Jetson for results. Inference takes milliseconds with a short history and ~1.5 s
   near the full 2400-step context, so the coordinator's RPC timeout is 5 s with `policy:=cpu`.
+
+GPU setup for `policy:=cuda` on a PC (not yet tested). It needs an NVIDIA GPU with BF16
+(RTX 30 series or newer). First do "First-time setup" in the main README (`rosdep install`
+installs the Clearpath packages, `setup_clearpath.sh` links `robot.yaml`; the `~/clearpath_ws`
+overlay isn't needed here) and a full `colcon build --symlink-install`. Then, once, a GPU
+PyTorch venv. Pick the `cuXXX` index that matches the CUDA version `nvidia-smi` shows:
+
+```bash
+python3 -m venv --without-pip ~/transformer_deployment/venv
+pip --python ~/transformer_deployment/venv/bin/python install \
+  --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0
+pip --python ~/transformer_deployment/venv/bin/python install numpy==1.26.4
+# should print: True True
+~/transformer_deployment/venv/bin/python -c "import torch;print(torch.cuda.is_available(), torch.cuda.is_bf16_supported())"
+```
+
+Run it with the same sourcing and exports as terminal 1 (`policy_python:=/path/to/python` if the
+venv is elsewhere; add `headless:=true` for no Gazebo window):
+
+```bash
+ros2 launch husky_transformer_bridge husky_sim.launch.py policy:=cuda max_decisions:=20 use_rviz:=true
+```
+
+What happens with `policy:=cpu` or `policy:=cuda`:
+
+- Startup takes 1–2 minutes. `[policy_worker] READY` means the model loaded; ~30 s later the
+  coordinator prints `"event": "task_initialized"` (its `"device"` should match the policy).
+  If Nav2 or the controllers fail to start (no decisions after ~3 minutes), stop and relaunch.
+- Each decision prints `"event": "decision"` (the chosen `"goal"`), then, once the robot gets
+  there, `"event": "history_committed"` (`"end_cell"`, `"reward"`, `"committed"` counting up).
+- After `max_decisions` it prints `"event": "run_complete"` and the coordinator exits. Gazebo
+  and Nav2 keep running: Ctrl+C, then check `pgrep -af "gz sim"` for leftover servers.
+- With the default lambda `[7,2,2,2]` (fixed for the whole run), expect the robot to drive
+  to goal 0 at (1,1) and stay there; later decisions finish almost instantly.
+
+Log: every policy run writes one CSV row per decision to
+`~/husky_dev/runs/decisions_<date>_<time>.csv` (`runs/` in the workspace, ignored by Git;
+`csv_path:=...` to change, `csv_path:=''` for none). It is flushed after each row, so a
+crashed run keeps what it finished. Columns:
+
+| Column | Meaning |
+|---|---|
+| `step` | Decision number (1, 2, ...) |
+| `time_s` | Seconds since the coordinator started |
+| `start_x`, `start_y` | Cell when the policy decided |
+| `goal`, `goal_x`, `goal_y` | Chosen goal (0–3) and its cell |
+| `end_x`, `end_y` | Cell after the move |
+| `reward` | Reward for that decision |
+| `blocked_moves` | Moves that did not change cell (blocked, or already at the goal) |
+| `lambda` | Goal values used |
 
 Terminal 2, fixed decisions instead of the policy (same sourcing and exports as terminal 1):
 
