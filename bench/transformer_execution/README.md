@@ -165,6 +165,31 @@ ros2 launch husky_transformer_bridge husky_sim.launch.py use_rviz:=true
   pip --python ~/transformer_deployment/venv-cpu/bin/python install numpy==1.26.4
   ```
 
+  One-time GPU setup for `policy:=cuda` on a PC (not yet tested). It needs an NVIDIA GPU with BF16
+  (RTX 30 series or newer). First do the workspace setup in the main README ("First-time setup":
+  `rosdep install` installs the Clearpath packages, `setup_clearpath.sh` links `robot.yaml`); the
+  `~/clearpath_ws` overlay isn't needed here. Pick the `cuXXX` index that matches the CUDA version
+  `nvidia-smi` shows:
+
+  ```bash
+  python3 -m venv --without-pip ~/transformer_deployment/venv
+  pip --python ~/transformer_deployment/venv/bin/python install \
+    --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0
+  pip --python ~/transformer_deployment/venv/bin/python install numpy==1.26.4
+  # should print: True True
+  ~/transformer_deployment/venv/bin/python -c "import torch;print(torch.cuda.is_available(), torch.cuda.is_bf16_supported())"
+  ```
+
+  Then run it, with the same sourcing and exports as terminal 1:
+
+  ```bash
+  ros2 launch husky_transformer_bridge husky_sim.launch.py policy:=cuda max_decisions:=20 use_rviz:=true
+  ```
+
+  Add `headless:=true` to run without the Gazebo window, or `policy_python:=/path/to/python` if
+  the venv is somewhere else. Startup takes 1–2 minutes; if Nav2 hangs while starting, stop
+  everything and launch again. After stopping, check `pgrep -af "gz sim"` for leftover servers.
+
   The CPU worker uses the same checkpoint and BF16 autocast as the Jetson, but CPU kernels round
   differently, so logits can differ slightly and a close call can flip; use it to exercise the
   loop, and the Jetson for results. Inference takes milliseconds with a short history and ~1.5 s
