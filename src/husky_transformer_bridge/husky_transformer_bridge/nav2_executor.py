@@ -355,7 +355,9 @@ class Nav2Executor(SimExecutor):
                     continue
                 x, y = ox + (i+.5)*res, oy + (j+.5)*res
                 d = math.hypot(x-tx, y-ty)
-                if d > radius:
+                # Lidar can leave the far face of a planter unseen. Keep room for
+                # its 0.5 m body, the rotating Husky footprint and tracking error.
+                if d < 1.3 or d > radius:
                     continue
                 score = d + .25*math.hypot(nx-x, ny-y)
                 if score < best_score:

@@ -19,3 +19,6 @@ transformer_deployment/
 **/venv/
 **/.venv/
 runs/
+
+# Local Gazebo integration plan.
+/docs/gazebo_transformer_plan.local.md

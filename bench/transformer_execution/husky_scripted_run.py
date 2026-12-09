@@ -15,6 +15,7 @@ import math
 import os
 import time
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from nav_msgs.msg import Odometry
 from std_msgs.msg import String
@@ -45,11 +46,19 @@ def main():
         yaw = math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
         st['odom'] = (pp.x, pp.y, yaw)
 
+    last_sample = -math.inf
+
     def on_truth(msg):
+        nonlocal last_sample
         for t in msg.transforms:
             if t.child_frame_id.endswith('a200_0000') or t.child_frame_id.endswith('robot'):
                 q, pp = t.transform.rotation, t.transform.translation
                 st['truth'] = (pp.x, pp.y, math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z)))
+
+                stamp = t.header.stamp.sec + 1e-9*t.header.stamp.nanosec
+                if stamp - last_sample >= .2:
+                    out.write(json.dumps(dict(kind='trajectory', sim_s=stamp, truth=st['truth'])) + '\n')
+                    last_sample = stamp
 
     def log(kind, **data):
         out.write(json.dumps(dict(t=time.monotonic(), kind=kind, **data)) + '\n')
@@ -83,7 +92,8 @@ def main():
     command = node.create_publisher(String, '/transformer_sim/command', 10)
     heartbeat = node.create_publisher(String, '/transformer_sim/heartbeat', 10)
     lease = {'on': True}
-    node.create_timer(.5, lambda: lease['on'] and heartbeat.publish(String(data='scripted')))
+    node.create_timer(.5, lambda: lease['on'] and heartbeat.publish(String(data='scripted')),
+                      clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def spin_until(pred, seconds):
         deadline = time.monotonic() + seconds

@@ -4,6 +4,7 @@ import math
 import os
 import time
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
 from geometry_msgs.msg import Twist
@@ -62,7 +63,7 @@ class SimExecutor(Node):
         self.create_subscription(Odometry, '/transformer_sim/odom', self.on_pose, 10)
         self.create_subscription(String, '/transformer_sim/command', self.on_command, 10)
         self.create_subscription(String, '/transformer_sim/heartbeat', self.on_heartbeat, 10)
-        self.create_timer(.05, self.tick)
+        self.create_timer(.05, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def send(self, status, **extra):
         identity = {} if self.command is None else {

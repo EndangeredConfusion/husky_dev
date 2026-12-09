@@ -235,6 +235,53 @@ Before relaunching, check that no Gazebo is left over from an earlier run
 (`pgrep -af 'gz sim'` prints nothing). A leftover server in the same partition publishes a
 second world of the same name, and the GUI and bridges mix the two.
 
+### Repeat the scripted baseline on the desktop
+
+Open two PowerShell tabs. In **each** tab, enter the simulation distribution and
+prepare the ROS shell with the commands below. Choose an unused ROS domain.
+
+```powershell
+wsl -d Ubuntu-24.04 -u linx7
+```
+
+```bash
+cd ~/husky_dev
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+export ROS_DOMAIN_ID=85 ROS_LOCALHOST_ONLY=1 GZ_PARTITION=husky_transformer_stage67_manual
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+```
+
+In the first tab start a fresh simulation with the known pavement boundary and live lidar obstacles. Add `use_rviz:=true` to watch the map and plan.
+
+```bash
+ros2 launch husky_transformer_bridge husky_sim.launch.py headless:=true policy:=none grass_source:=world
+```
+
+In the second tab run the eight fixed decisions:
+
+```bash
+mkdir -p runs
+trace=$(mktemp "$PWD/runs/stage2-manual-XXXXXX.jsonl")
+python3 bench/transformer_execution/husky_scripted_run.py --goals 0 0 0 0 1 1 1 1 --output "$trace"
+python3 bench/transformer_execution/check_husky_baseline.py "$trace"
+```
+
+Look for `run_complete`, eight `decision_done` events and forty `primitive_completed`
+feedbacks. The final completed macro should report cell `[15, 1]`. The trace also
+contains sampled Gazebo model poses (`kind=trajectory`, times in simulation seconds).
+The checker measures the configured footprint against the SDF pavement and planter cylinders
+at the sampled poses. It reports the largest pavement overhang and each minimum signed
+planter clearance in metres. Zero overhang and positive clearances pass the geometry check.
+Stop the launch with Ctrl+C in the first tab. Start a fresh world for each repeat.
+
+Two independent headless desktop runs with the world mask each finished at (15,1)
+with 8 macros and 40 primitives. Across 1,032 and 1,040 sampled poses (largest interval
+0.21 simulation seconds), the configured footprint stayed on pavement. Minimum sampled
+clearance to planters 2 and 3 was 0.227 / 0.135 m and 0.220 / 0.156 m respectively.
+With the camera mask, Nav2 aborted a repeat near the far end of the top row. Use
+`grass_source:=world` to reproduce the verified baseline.
+
 ### Pose
 
 Gazebo true pose -> `sim_gps` -> `gps_pose` (the real robot's GPS-to-cell-table conversion) ->

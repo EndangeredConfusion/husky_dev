@@ -4,6 +4,7 @@ import json
 import os
 import time
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
 from std_msgs.msg import String
@@ -56,7 +57,7 @@ class SimCoordinator(Node):
         self.create_subscription(String, '/transformer_sim/state', self.on_state, 10)
         self.create_subscription(String, '/transformer_sim/feedback', self.on_feedback, 10)
         self.create_subscription(String, '/transformer_sim/control', self.on_control, 10)
-        self.create_timer(.1, self.tick)
+        self.create_timer(.1, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def rpc(self, op, **payload):
         return request(self.socket, op, timeout=self.rpc_timeout, **payload)

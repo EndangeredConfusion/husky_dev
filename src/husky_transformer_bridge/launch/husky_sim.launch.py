@@ -75,11 +75,11 @@ def setup(context):
         raise ValueError("executor must be 'nav2' or 'primitive'")
     pose = [
         Node(package='husky_localization', executable='sim_gps', name='transformer_sim_gps', output='screen',
-             parameters=[{'pose_source': 'gazebo', 'gz_world': arg('world'), 'gz_model': ns + '/robot',
+             parameters=[{'use_sim_time': True, 'pose_source': 'gazebo', 'gz_world': arg('world'), 'gz_model': ns + '/robot',
                           'gps_fix_topic': gps + 'fix', 'heading_topic': gps + 'heading',
                           'noise_std_m': float(arg('gps_noise_std_m'))}]),
         Node(package='husky_localization', executable='gps_pose', name='transformer_gps_pose', output='screen',
-             parameters=[{'gps_fix_topic': gps + 'fix', 'heading_topic': gps + 'heading',
+             parameters=[{'use_sim_time': True, 'gps_fix_topic': gps + 'fix', 'heading_topic': gps + 'heading',
                           'pose_topic': gps + 'local_pose'}]),
         node('transformer_husky_pose', 'husky_sim_adapter', mode='gps_pose', gps_pose_topic=gps + 'local_pose'),
     ]

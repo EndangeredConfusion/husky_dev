@@ -19,9 +19,37 @@ motor execution is not enabled.
   mounting/map calibration remain pending.
 - Duplicate/stale feedback, lost commit acknowledgments, localization dropout,
   worker loss and coordinator loss have dedicated checks.
-- Full Husky simulation, physical map calibration and hardware execution remain
-  follow-up work. MPPI is TODO. Three existing map/tracker test failures are recorded
+- Full Husky simulation in 86 Field is implemented with GPS-based localization and Nav2.
+  The simulation guide records eight scripted macros on this model. Desktop CUDA policy
+  execution still needs end-to-end validation. Physical map calibration and hardware
+  execution remain follow-up work. Three existing map/tracker test failures are recorded
   in the candidate bench results.
+
+## Transformer policy on the full Husky in 86 Field
+
+After the first-time workspace setup below, prepare the PyTorch environment described in the
+[full Husky simulation guide](bench/transformer_execution/README.md#full-husky-model-rpi_86_field).
+For a dedicated Conda environment named `husky-gazebo-policy`, pass its Python path
+with `policy_python`. The Nav2 executor also imports `pathfinding` from ROS system Python.
+On Ubuntu 24.04 with both interpreters on Python 3.12, install the pure Python dependency
+into the simulation user's site directory:
+
+```bash
+~/miniconda3/envs/husky-gazebo-policy/bin/python -m pip install --no-deps \
+  --target "$(/usr/bin/python3 -m site --user-site)" pathfinding==1.0.18
+```
+
+Run the launch from a shell with ROS and the workspace sourced:
+
+```bash
+export ROS_DOMAIN_ID=74 ROS_LOCALHOST_ONLY=1 GZ_PARTITION=husky_transformer_stage67
+ros2 launch husky_transformer_bridge husky_sim.launch.py policy:=cuda headless:=true max_decisions:=20 \
+  policy_python:="$HOME/miniconda3/envs/husky-gazebo-policy/bin/python"
+```
+
+Use an unused ROS domain. The default policy mode waits for scripted decisions.
+The Transformer selects a goal, Nav2 drives the Husky, and each completed five-primitive
+macro contributes one history update. Completed decisions are logged under `runs/`.
 
 ## Run and validate
 
@@ -37,14 +65,13 @@ The four required model files (`model.pt`, `config.json`, `ad_transformer.py`,
 `ad_online.py`) are included in [models/transformer](models/transformer).
 The GPU Python environment remains in `~/transformer_deployment/venv`, outside Git.
 Follow the guides for build order, environment setup and isolated ROS domains.
-The simulation runner uses Gazebo's differential-drive example, not the full Husky
+The legacy run_simulation.py bench uses Gazebo's differential-drive example, not the full Husky
 model; its results do not establish collision avoidance or field readiness.
 
 ## Gazebo handoff
 
 Execution topics are under `/transformer_sim/`: `odom`, `cmd_vel`, `state`, `command`,
-`feedback`, `heartbeat` and `audit`. Adapt the full Husky model to these interfaces,
-verify the field86 coordinate mapping, and retain the execution/history checks.
+`feedback`, `heartbeat` and `audit`. The full Husky launch connects these interfaces to the field model and Nav2.
 One policy decision holds a goal for up to **five primitive steps**, including turns;
 reaching the end of a path is not automatically a completed macro action.
 

@@ -122,6 +122,14 @@ def test_clear_point_beside_blocked_centre_leans_to_next_cell():
     assert Nav2Executor.clear_point(executor(costmap=None), (12, 1), (13, 1)) is None
 
 
+def test_detour_with_only_planter_surface_marked_clears_rotating_footprint():
+    # Outside the laser returns, the uninflated cells look free even near the pot.
+    g = grid_with_ring(8.0, 0.0, .5)
+    x, y = Nav2Executor.clear_point(executor(costmap=g), (12, 1), (13, 1))
+    clearance = math.hypot(x - 8.0, y) - .5 - math.hypot(.495, .349)
+    assert clearance > .15
+
+
 def test_grass_mask_frees_pavement_shapes_only():
     from husky_transformer_bridge.grass_mask import grass_grid, pavement_shapes
     sdf = ('<model name="pavement"><link>'
