@@ -182,6 +182,14 @@ def test_route_keeps_corners_and_last_cell_in_range():
     assert [c for c, _ in stops] == [(3, 1), (3, 2)]
 
 
+def test_forward_from_goal_routes_to_confirmed_primitive_destination():
+    e = NS(engine=NS(path=[(1, 1)]), pose=(0., 0., 0.), horizon=18., detour_range=8.,
+           table=NS(center=lambda c: (float(c[0]), float(c[1]))), detours={})
+    e.stop_for = lambda c: Nav2Executor.stop_for(e, c)
+    stops = Nav2Executor.route(e, {'start': (1, 1), 'end': (2, 1)})
+    assert stops == (((2, 1), (2., 1.)),)
+
+
 def test_reroute_closes_cell_and_replans():
     e = Nav2Executor.__new__(Nav2Executor)
     e.reroutes, e.max_reroutes, e.closed, e.detours, e.cell = 0, 3, set(), {}, (11, 1)

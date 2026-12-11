@@ -1,5 +1,8 @@
 # Jetson candidate integration validation — 2026-11-20
 
+For a meeting demo with the simulated Husky, see the [86 Field laptop guide](../../docs/demo/README.md).
+
+
 Host: `jetson@192.168.131.5`, reached through Husky. Source baseline `2c3ade3`.
 Validation was performed on the integration changes before committing them to main.
 Runtime: ROS Jazzy, PyTorch `2.10.0+cu130`, CUDA available, BF16 supported.

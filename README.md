@@ -20,10 +20,22 @@ motor execution is not enabled.
 - Duplicate/stale feedback, lost commit acknowledgments, localization dropout,
   worker loss and coordinator loss have dedicated checks.
 - Full Husky simulation in 86 Field is implemented with GPS-based localization and Nav2.
-  The simulation guide records eight scripted macros on this model. Desktop CUDA policy
-  execution still needs end-to-end validation. Physical map calibration and hardware
+  The simulation guide records eight scripted macros on this model. A desktop RTX 5090 with the world grass mask completed
+  20 CUDA BF16 policy decisions, 100 confirmed primitives and 20 history updates. Physical map calibration and hardware
   execution remain follow-up work. Three existing map/tracker test failures are recorded
   in the candidate bench results.
+
+## Live full-field demo on desktop or laptop
+
+For laptop setup, the verified environment, meeting commands and expected display, open the [short demo README](docs/demo/README.md). The live view shows the Husky trail and highlights the selected goal with a yellow ring.
+
+On the prepared desktop, run this from PowerShell for a one-decision check:
+
+```powershell
+wsl -d Ubuntu-24.04 -u linx7 --cd /home/linx7/husky_dev -- ./demo.sh --start 13 1 --lambda 2 7 2 2 --decisions 1
+```
+
+Omit `--start` for a random open cell and `--decisions` for a full episode. Press **Q** or **Esc** to end the run. The ordinary ROS launch and hardware bench have separate defaults.
 
 ## Transformer policy on the full Husky in 86 Field
 
@@ -43,7 +55,7 @@ Run the launch from a shell with ROS and the workspace sourced:
 
 ```bash
 export ROS_DOMAIN_ID=74 ROS_LOCALHOST_ONLY=1 GZ_PARTITION=husky_transformer_stage67
-ros2 launch husky_transformer_bridge husky_sim.launch.py policy:=cuda headless:=true max_decisions:=20 \
+ros2 launch husky_transformer_bridge husky_sim.launch.py policy:=cuda headless:=true grass_source:=world max_decisions:=20 \
   policy_python:="$HOME/miniconda3/envs/husky-gazebo-policy/bin/python"
 ```
 
@@ -59,6 +71,7 @@ macro contributes one history update. Completed decisions are logged under `runs
 | Transformer candidates, controller off | [Candidate guide](bench/transformer_candidates/README.md) · [Results](bench/transformer_candidates/RESULTS.md) |
 | Physical-chain coordination, stationary bench only | [Hardware guide](bench/transformer_hardware/README.md) · [Results](bench/transformer_hardware/RESULTS.md) |
 | Gazebo execution and history updates | [Simulation guide](bench/transformer_execution/README.md) · [Results](bench/transformer_execution/RESULTS.md) |
+| 86 Field multi-goal policy, GPS noise and interruption tests | [Desktop results](bench/transformer_execution/FIELD_VALIDATION.md) · [Run instructions](bench/transformer_execution/README.md#phase-4-field-scenarios) |
 | Model setup and recorded replay | [Deployment](docs/transformer/README.md) · [Input contract](docs/transformer/CONTRACT.txt) |
 
 The four required model files (`model.pt`, `config.json`, `ad_transformer.py`,

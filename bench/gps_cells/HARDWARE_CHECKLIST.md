@@ -1,5 +1,8 @@
 # GPS cell-table pipeline: hardware checklist
 
+For a meeting demo with the simulated Husky, see the [86 Field laptop guide](../../docs/demo/README.md).
+
+
 Checks for bringing the '86 Field GPS pipeline (merged into `main`) onto
 the real Husky. **Part 1** can be done indoors (no satellite fix needed).
 **Part 2** needs open sky on the field.

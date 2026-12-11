@@ -1,5 +1,8 @@
 # Execution/history simulation validation — 2026-11-20
 
+For the current 86 Field laptop simulation and live commands, see the [demo guide](../../docs/demo/README.md).
+
+
 Baseline: `245f314` plus the stage-6/7 working-tree changes. Tested on Jetson through
 Husky SSH. Real hardware control stayed disabled. ROS test domains were nonzero,
 localhost-only; the final runner assigns a fresh Gazebo partition per run.

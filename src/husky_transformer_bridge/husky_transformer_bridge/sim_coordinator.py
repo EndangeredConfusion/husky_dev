@@ -25,6 +25,8 @@ class SimCoordinator(Node):
         self.rpc_timeout = float(self.get_parameter('rpc_timeout_s').value)
         # One CSV row per completed decision; empty = no file.
         self.declare_parameter('csv_path', '')
+        display_path = self.declare_parameter('display_events_path', '').value
+        self.display_events = open(display_path, 'a', buffering=1) if display_path else None
         self.csv = None
         self.decisions = {}  # decision_id -> decision, until its result is written
         path = os.path.expanduser(self.get_parameter('csv_path').value)
@@ -40,9 +42,13 @@ class SimCoordinator(Node):
         self.socket = self.get_parameter('socket_path').value
         self.lam = list(self.get_parameter('lambda_values').value)
         self.limit = int(self.get_parameter('max_decisions').value)
+        if self.limit < 0:
+            raise ValueError('max_decisions must be nonnegative')
         self.session = ExecutionSession(self.rpc)
         self.state = None
         self.state_time = 0.0
+        self.first_state_deadline = None
+        self.final_feedback_deadline = None
         self.initialized = False
         self.started = False
         self.stopped = False
@@ -64,8 +70,11 @@ class SimCoordinator(Node):
 
     def emit(self, event, **extra):
         record = dict(event=event, committed=self.committed, **extra)
-        self.audit.publish(String(data=json.dumps(record)))
-        self.get_logger().info(json.dumps(record))
+        payload = json.dumps(record)
+        if self.display_events is not None:
+            self.display_events.write(payload + '\n')
+        self.audit.publish(String(data=payload))
+        self.get_logger().info(payload)
 
     def write_row(self, f):
         d = self.decisions.pop(f['decision_id'], None)
@@ -78,6 +87,11 @@ class SimCoordinator(Node):
 
     def command(self, op, **extra):
         self.commands.publish(String(data=json.dumps(dict(op=op, **extra))))
+
+    def finish(self, reason):
+        self.command('stop')
+        self.fault = reason  # Holds the run until explicit reset.
+        self.emit('run_complete', reason=reason, worker=self.session.task)
 
     def fail(self, reason):
         self.command('stop')
@@ -105,7 +119,10 @@ class SimCoordinator(Node):
             if status == 'stopped':
                 self.stopped = True
                 return
-            if status == 'initialized':
+            if status == 'initialized' and not self.initialized:
+                # State and feedback are separate topics; wait for a post-init snapshot.
+                self.state = None
+                self.first_state_deadline = time.monotonic() + 1.0
                 self.initialized = True
                 return
             if self.fault is not None:
@@ -120,8 +137,10 @@ class SimCoordinator(Node):
                     self.committed += 1
                     self.emit('history_committed', feedback=f, worker=result)
                     self.write_row(f)
-                if f['terminated'] or f['truncated']:
-                    self.fail('episode ended; explicit new simulation episode required')
+                    if f['terminated'] or f['truncated']:
+                        self.finish('episode ended')
+                    elif self.limit and self.committed >= self.limit:
+                        self.finish('decision limit reached')
             elif status == 'failed':
                 self.fail(f.get('reason', 'execution failed'))
         except Exception as exc:
@@ -148,6 +167,7 @@ class SimCoordinator(Node):
                 self.initialized = False
                 self.command('initialize', lambda_values=self.lam)
                 self.fault = None
+                self.final_feedback_deadline = None
                 self.stopped = False
                 self.committed = 0
                 self.emit('task_reset', worker=self.session.task)
@@ -173,8 +193,28 @@ class SimCoordinator(Node):
             return
         if not self.initialized:
             return
-        if self.state is None or time.monotonic()-self.state_time > 1 or not self.state['valid']:
-            self.fail('simulation state invalid or stale')
+        if self.first_state_deadline is not None:
+            if (self.state is None or not self.state['valid']) and time.monotonic() < self.first_state_deadline:
+                return
+            self.first_state_deadline = None
+        now = time.monotonic()
+        if self.state is None:
+            self.fail('No executor state received')
+            return
+        if self.state.get('episode_ended') and self.session.pending is not None:
+            # The executor stops itself at the horizon. Its last state and feedback
+            # arrive on separate topics. Only confirmed feedback can finish the run.
+            if self.final_feedback_deadline is None:
+                self.final_feedback_deadline = now + 2.0
+            if now >= self.final_feedback_deadline:
+                self.fail('Final execution feedback timed out')
+            return
+        if now - self.state_time > 1:
+            self.fail('Executor state update timed out')
+            return
+        if not self.state['valid']:
+            self.fail('Localization update timed out' if self.state.get('pose_fresh') is False
+                      else 'Executor reported invalid state')
             return
         try:
             if time.monotonic()-self.last_health > .5:
@@ -186,19 +226,14 @@ class SimCoordinator(Node):
                 if self.session.pending['status'] == 'proposed' and time.monotonic()-self.command_time > 2:
                     raise RuntimeError('Execution acceptance timed out')
                 return
-            if self.committed >= self.limit:
-                self.command('stop')
-                self.fault = 'decision limit reached'
-                self.emit('run_complete', worker=self.session.task)
-                return
             if self.state['busy']:
                 return
             self.sequence += 1
             d = self.session.infer(self.state['cell'], self.sequence)
+            self.emit('decision', decision=d)
             self.command('execute', **d)
             self.command_time = time.monotonic()
             self.decisions[d['decision_id']] = d
-            self.emit('decision', decision=d)
         except Exception as exc:
             self.fail(str(exc))
 
@@ -214,6 +249,8 @@ def main():
         node.fault = 'shutdown'
         node.command('stop')
         rclpy.spin_once(node, timeout_sec=.05)
+        if node.display_events is not None:
+            node.display_events.close()
         node.destroy_node()
         rclpy.shutdown()
 

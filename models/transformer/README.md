@@ -1,5 +1,8 @@
 # Transformer inference assets
 
+For the current 86 Field laptop simulation and live commands, see the [demo guide](../../docs/demo/README.md).
+
+
 These four files are the matched model bundle previously deployed on Jetson:
 
 | File | Purpose |

@@ -158,7 +158,11 @@ class Nav2Executor(SimExecutor):
         """Stops for Nav2: path cells from the one being entered, up to route_horizon_m from the robot
         (at least one), keeping corners, detoured cells and the last; straight-through cells are left
         to the costmaps, which keep the robot on the walk."""
-        cells = [tuple(c) for c in self.engine.path] or [tuple(p['end'])]
+        cells = [tuple(c) for c in self.engine.path]
+        # At a goal the planner can retain a singleton path at the old cell.
+        # An unblocked training forward still needs its actual destination.
+        if not cells or cells[0] != tuple(p['end']):
+            cells = [tuple(p['end'])]
         x, y = self.pose[:2]
         ahead = [cells[0]] + [c for c in cells[1:] if math.hypot(*(a-b for a, b in zip(self.table.center(c), (x, y)))) <= self.horizon]
         ahead = ahead[:next((i for i in range(1, len(ahead)) if ahead[i] != cells[i]), len(ahead))]  # contiguous

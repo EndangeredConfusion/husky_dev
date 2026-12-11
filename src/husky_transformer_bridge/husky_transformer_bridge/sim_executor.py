@@ -149,7 +149,9 @@ class SimExecutor(Node):
 
     def state_message(self, fresh):
         return String(data=json.dumps(dict(
-            valid=fresh and not self.paused, cell=self.cell, direction=self.direction,
+            valid=fresh and not self.paused, pose_fresh=fresh,
+            episode_ended=self.engine is not None and self.engine.episode_steps >= self.engine.max_steps,
+            cell=self.cell, direction=self.direction,
             busy=self.command is not None, pose_seq=self.pose_seq)))
 
     def tick(self):

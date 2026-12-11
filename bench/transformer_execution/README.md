@@ -7,6 +7,8 @@ The generated world publishes odometry at 50 Hz; the bundled example's 1 Hz defa
 would race the unchanged one-second stale-pose watchdog.
 The existing RL and simulation launch files still default `enable_controller=false`.
 
+For the live full-field Husky window, laptop installation and meeting commands, use the [demo README](../../docs/demo/README.md). The commands below also cover the standalone interface bench.
+
 ## Scope and geometry
 
 The Gazebo vehicle is the installed Gazebo 8 differential-drive example, not the full
@@ -170,36 +172,23 @@ ros2 launch husky_transformer_bridge husky_sim.launch.py use_rviz:=true
   loop, and the Jetson for results. Inference takes milliseconds with a short history and ~1.5 s
   near the full 2400-step context, so the coordinator's RPC timeout is 5 s with `policy:=cpu`.
 
-GPU setup for `policy:=cuda` on a PC (not yet tested). It needs an NVIDIA GPU with BF16
-(RTX 30 series or newer). First do "First-time setup" in the main README (`rosdep install`
-installs the Clearpath packages, `setup_clearpath.sh` links `robot.yaml`; the `~/clearpath_ws`
-overlay isn't needed here) and a full `colcon build --symlink-install`. Then, once, a GPU
-PyTorch venv. Pick the `cuXXX` index that matches the CUDA version `nvidia-smi` shows:
-
-```bash
-python3 -m venv --without-pip ~/transformer_deployment/venv
-pip --python ~/transformer_deployment/venv/bin/python install \
-  --index-url https://download.pytorch.org/whl/cu128 torch==2.10.0
-pip --python ~/transformer_deployment/venv/bin/python install numpy==1.26.4
-# should print: True True
-~/transformer_deployment/venv/bin/python -c "import torch;print(torch.cuda.is_available(), torch.cuda.is_bf16_supported())"
-```
+For the desktop or laptop CUDA environment, use the [pinned laptop setup](../../docs/transformer/README.md#laptop-gazebo-environment). It uses a dedicated Conda interpreter and ROS system Python for Nav2. The full-field Transformer launch uses the workspace Nav2 parameters.
 
 Run it with the same sourcing and exports as terminal 1 (`policy_python:=/path/to/python` if the
 venv is elsewhere; add `headless:=true` for no Gazebo window):
 
 ```bash
-ros2 launch husky_transformer_bridge husky_sim.launch.py policy:=cuda max_decisions:=20 use_rviz:=true
+ros2 launch husky_transformer_bridge husky_sim.launch.py policy:=cuda policy_python:="$HOME/miniconda3/envs/husky-gazebo-policy/bin/python" max_decisions:=20 use_rviz:=true
 ```
 
 What happens with `policy:=cpu` or `policy:=cuda`:
 
 - Startup takes 1–2 minutes. `[policy_worker] READY` means the model loaded; ~30 s later the
-  coordinator prints `"event": "task_initialized"` (its `"device"` should match the policy).
+  coordinator prints `"event": "task_initialized"` (the CUDA worker reports peak CUDA allocation).
   If Nav2 or the controllers fail to start (no decisions after ~3 minutes), stop and relaunch.
 - Each decision prints `"event": "decision"` (the chosen `"goal"`), then, once the robot gets
   there, `"event": "history_committed"` (`"end_cell"`, `"reward"`, `"committed"` counting up).
-- After `max_decisions` it prints `"event": "run_complete"` and the coordinator exits. Gazebo
+- After a positive `max_decisions` cap, or episode completion with `max_decisions:=0`, it prints `"event": "run_complete"` and the coordinator stops issuing decisions. Gazebo
   and Nav2 keep running: Ctrl+C, then check `pgrep -af "gz sim"` for leftover servers.
 - With the default lambda `[7,2,2,2]` (fixed for the whole run), expect the robot to drive
   to goal 0 at (1,1) and stay there; later decisions finish almost instantly.
@@ -347,3 +336,51 @@ Known limit: on a heavily loaded machine Nav2's lifecycle manager can shut Nav2 
 server misses its 4 s heartbeat. The decision in progress then fails with "Nav2 goal ...
 ended with status 6" (aborted), and the robot stops. Seen on a 12-core WSL PC with the Gazebo
 GUI open, where the GUI and server took ~5 cores. Without a GPU, use `headless:=true` for runs.
+
+### Desktop CUDA policy validation
+
+The RTX 5090 WSL run used the dedicated Conda worker, BF16, the world pavement mask
+and the default lambda [7,2,2,2]. From (4,3), the policy chose goal 0 on all 20
+decisions. It reached (1,1) during decision 3 and stayed there. The audit and CSV
+agreed on all 100 primitives, all 20 discounted rewards and history versions 0–20.
+Eighteen macros earned positive reward. A separate CUDA worker replayed the recorded
+feedback and passed the lost-acknowledgment, duplicate, conflicting duplicate, abort
+and stale-epoch checks. Gazebo reported D3D12 on the RTX 5090 for rendering.
+
+### Phase 4 field scenarios
+
+Run from the workspace root in Ubuntu-24.04 WSL after sourcing Jazzy and
+`install/setup.bash`. Each invocation starts a fresh field and CUDA task, drives
+the full Husky with Nav2 and the world pavement mask, and closes its launch group.
+Choose an unused nonzero ROS domain. The output directory must be new.
+
+```bash
+export ROS_DOMAIN_ID=77 ROS_LOCALHOST_ONLY=1
+export GALLIUM_DRIVER=d3d12 MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
+export LD_LIBRARY_PATH="/usr/lib/wsl/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+batch=$(mktemp -d "$PWD/runs/field4-XXXXXX")
+for scenario in goal0 goal1 goal2 goal3 noise gps worker coordinator; do
+  python3 bench/transformer_execution/check_field_scenario.py "$scenario" --output "$batch/$scenario" || echo "Inspect $batch/$scenario"
+done
+```
+
+`goal0` through `goal3` start two grid edges from the corresponding target
+and assign it weight 7, keeping the other three at 2. The CUDA policy chooses
+the action at every decision. Each test checks three completed macros, their
+history versions, the final cell, and the Gazebo model's distance from the goal.
+The strict scenario check also expects the highest-weight target on each decision.
+Inspect the recorded actions when that expectation fails: the policy may change goals.
+`noise` repeats goal 0 with 0.12 m standard deviation per simulated GPS axis.
+The fault scenarios interrupt the named process after the model moves at least
+0.65 m. They check failure feedback, physical motion from five to ten seconds
+after injection, and commits for the interrupted macro. The surviving worker
+is queried directly when possible. `result.json`, `audit.json`, `poses.csv`,
+`decisions.csv` and `launch.log` retain each scenario's evidence.
+
+
+To repeat the fixed-choice southwest comparison, follow the two-terminal scripted
+instructions above. Add `start_cell:=3,9` to the launch and use
+`--goals 2 2 2 --lambda-values 2 2 7 2` in the driver. Inspect the three
+completed end cells and `run_complete` in the trace. The eight-decision baseline
+checker is specific to its original route. [Desktop results](FIELD_VALIDATION.md)

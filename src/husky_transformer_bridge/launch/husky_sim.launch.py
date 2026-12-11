@@ -127,6 +127,9 @@ def setup(context):
     policy = arg('policy')
     if policy not in ('none', 'cpu', 'cuda'):
         raise ValueError("policy must be 'none', 'cpu' or 'cuda'")
+    weights = [float(v) for v in arg('lambda_values').split(',')]
+    if len(weights) != 4 or not all(0 <= v <= 10 for v in weights):
+        raise ValueError('lambda_values requires four comma-separated weights in [0,10]')
     socket_path = arg('socket_path')
     if policy != 'none':
         if socket_path:
@@ -148,14 +151,16 @@ def setup(context):
             name='policy_worker', output='screen'))
     if socket_path:
         actions.append(TimerAction(period=float(arg('coordinator_delay')), actions=[
-            node('transformer_sim_coordinator', 'sim_coordinator', socket_path=socket_path,
+            node('transformer_sim_coordinator', 'sim_coordinator', socket_path=socket_path, lambda_values=weights,
                  max_decisions=int(arg('max_decisions')), csv_path=arg('csv_path'),
+                 display_events_path=arg('display_events_path'),
                  rpc_timeout_s=5.0 if policy == 'cpu' else 1.0)]))
     return actions
 
 
 def generate_launch_description():
     return LaunchDescription([
+        DeclareLaunchArgument('lambda_values', default_value='7,2,2,2', description='Four fixed goal weights'),
         DeclareLaunchArgument('start_cell', default_value='4,3', description='Training grid cell "x,y"'),
         DeclareLaunchArgument('start_direction', default_value='0', description='0 right, 1 down, 2 left, 3 up'),
         DeclareLaunchArgument('yaw', default_value='0.0', description='Spawn heading, world frame (rad, 0 = east)'),
@@ -176,8 +181,9 @@ def generate_launch_description():
         DeclareLaunchArgument('policy', default_value='none', description="'cpu', 'cuda' or 'none' (see docstring)"),
         DeclareLaunchArgument('policy_python', default_value='', description='Worker Python (default: the venv for policy)'),
         DeclareLaunchArgument('model_dir', default_value='', description='Default: <workspace>/models/transformer'),
-        DeclareLaunchArgument('max_decisions', default_value='20', description='Coordinator stops after this many'),
+        DeclareLaunchArgument('max_decisions', default_value='20', description='Decision cap (0 runs to episode end)'),
         DeclareLaunchArgument('socket_path', default_value='', description='Separately started worker socket; empty = none'),
+        DeclareLaunchArgument('display_events_path', default_value='', description='Live demo event log'),
         DeclareLaunchArgument('csv_path', default_value=os.path.normpath(os.path.join(
             # <ws>/install/husky_transformer_bridge/share/husky_transformer_bridge -> <ws>/runs
             get_package_share_directory('husky_transformer_bridge'), *['..']*4, 'runs',

@@ -1,5 +1,8 @@
 # Physical Transformer chain — stationary bench only
 
+For a meeting demo with the simulated Husky, see the [86 Field laptop guide](../../docs/demo/README.md).
+
+
 This is independent of the Gazebo suite. The new `husky_transformer_hardware`
 package reuses `ExecutionSession` and `MacroExecution` without modifying them.
 **There is no physical motor adapter. `enable_controller` must remain false.**

@@ -5,6 +5,52 @@ existing DQN, localization or motion packages. It is not a complete robot policy
 deployment: live state adaptation, calibration and physical feedback remain later stages.
 Recorded ROS/GPU replay and deterministic history checks are available below.
 
+## Laptop Gazebo environment
+
+Use this once on a fresh x86-64 Ubuntu 24.04 WSL 2 installation. Start in Ubuntu Bash with the demo sources in `~/husky_dev`. The Windows host needs an NVIDIA driver exposing a BF16-capable CUDA GPU to WSL and a working WSLg display. Install ROS 2 Jazzy Desktop and its development tools using the Ubuntu deb instructions, including the ROS apt repository setup. [ROS 2 Jazzy installation](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html)
+
+```bash
+cd ~/husky_dev
+source /opt/ros/jazzy/setup.bash
+sudo apt update
+sudo apt install -y ros-dev-tools ros-jazzy-clearpath-simulator ros-jazzy-clearpath-nav2-demos \
+  ros-jazzy-navigation2 ros-jazzy-nav2-bringup ros-jazzy-ros-gz python3-opencv
+test -f /etc/ros/rosdep/sources.list.d/20-default.list || sudo rosdep init
+rosdep update
+rosdep install --from-paths src --ignore-src --rosdistro jazzy -y
+bash src/husky_bringup/scripts/setup_clearpath.sh
+colcon build --symlink-install
+source install/setup.bash
+```
+
+Use a shell with system Python for the build. Install Miniconda for Linux x86-64 in `~/miniconda3` if needed. Create a **new** environment named exactly as below. The launcher calls its interpreter by absolute path. [Miniconda installation](https://www.anaconda.com/docs/getting-started/miniconda/install)
+
+```bash
+~/miniconda3/bin/conda create -y -n husky-gazebo-policy python=3.12 pip
+policy_python="$HOME/miniconda3/envs/husky-gazebo-policy/bin/python"
+"$policy_python" -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cu128
+"$policy_python" -m pip install numpy==1.26.4
+"$policy_python" -m pip install --no-deps --target "$(/usr/bin/python3 -m site --user-site)" pathfinding==1.0.18
+```
+
+Check both interpreters and the host display before starting the rehearsal:
+
+```bash
+cd ~/husky_dev
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+nvidia-smi
+"$HOME/miniconda3/envs/husky-gazebo-policy/bin/python" -c 'import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.__version__, torch.cuda.get_device_name(0))'
+/usr/bin/python3 -c 'import cv2, pathfinding, rclpy; from gz.transport13 import Node; from gz.msgs10.image_pb2 import Image'
+test -n "$DISPLAY" && echo "WSLg display: $DISPLAY"
+ros2 pkg prefix husky_transformer_bridge
+readlink -f ~/clearpath/robot.yaml
+sha256sum models/transformer/model.pt
+./demo.sh --list-cells
+```
+
+The model SHA-256 starts with `012765a00264`. The Clearpath link should resolve inside this workspace and the cell list should include `(13,1)`. A CUDA assertion failure means the GPU worker cannot run with this driver/device. An empty display requires fixing WSLg before the GUI can open. Run the one-decision rehearsal in the [laptop demo guide](../demo/README.md) to check the camera, movement and final status together.
+
 ## Layout and interpreters
 
 | Component | Source | Runtime |

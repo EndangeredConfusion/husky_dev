@@ -1,5 +1,8 @@
 # Physical-chain bench — 2026-12-01 (America/New_York)
 
+For a meeting demo with the simulated Husky, see the [86 Field laptop guide](../../docs/demo/README.md).
+
+
 Baseline: `75fd8ea` plus the uncommitted hardware package and bench files.
 Target: Jetson `192.168.131.5`, with Husky `192.168.131.1` on ROS domain 0.
 No physical executor/controller was started. Gazebo code and tests were unchanged.

@@ -1,5 +1,8 @@
 # Jetson GNSS and candidate-to-path bench
 
+For a meeting demo with the simulated Husky, see the [86 Field laptop guide](../../docs/demo/README.md).
+
+
 The GPS check uses the robot ROS domain (0). The planning check runs on the Jetson in localhost-only domain 87 with a synthetic map and starts just the GPU worker, a bench transform and the planner server. No controller or motion publisher is involved.
 
 ## GPS on Jetson, reception on Husky

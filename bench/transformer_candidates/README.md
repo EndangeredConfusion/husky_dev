@@ -1,5 +1,8 @@
 # Transformer candidate pipeline bench (stages 1–5)
 
+For a meeting demo with the simulated Husky, see the [86 Field laptop guide](../../docs/demo/README.md).
+
+
 This bench connects timestamped GPS observations to grid cells, the Jetson BF16
 Transformer, and metric A* paths. It does **not** execute paths, calculate real
 robot rewards, or commit transitions to model history. MPPI and execution feedback

@@ -1,5 +1,8 @@
 # Historical setup (superseded)
 
+For the current 86 Field laptop simulation and live commands, see the [demo guide](demo/README.md).
+
+
 Retained for reference. Use the root README and current bench guides for deployment.
 
 ## Transformer interface (Jetson, stages 0–1 and 3–4)
